@@ -1,0 +1,9 @@
+# The machine-wide git ignore hides README.md, HANDOFF.md and _docs/ (agent-local docs).
+# This repo ships such files on purpose: re-include them here (repo .gitignore wins over the global one).
+!README.md
+!**/README.md
+!_docs/
+!**/_docs/
+!**/_docs/**
+__pycache__/
+*.tmp

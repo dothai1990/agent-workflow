@@ -1,0 +1,18 @@
+# memory_lint.py
+- **Mục đích:** kiểm tra thư mục auto-memory.
+- **Chạy:**
+  - `python {HOME}/.claude/hooks/memory_lint.py`: báo cáo đủ, exit 1 nếu có ERROR.
+  - `--brief` cho SessionStart: chỉ in 1 dòng khi có lỗi/cảnh báo, luôn exit 0.
+- **ERROR:**
+  - thiếu frontmatter / `name` / `description` / `type`;
+  - type sai;
+  - file không có trong MEMORY.md;
+  - MEMORY.md trỏ tới file không tồn tại.
+- **WARN:**
+  - file > 2000 byte;
+  - `name` khác tên file;
+  - feedback/project thiếu `**Why:**`;
+  - MEMORY.md > 10 KB hoặc có dòng > 220 ký tự.
+- **INFO:** không đổi quá 90 ngày; `[[link]]` chưa có memory.
+- **Liên quan:** memory_checkpoint.py.
+- Cập nhật: 2026-12-17

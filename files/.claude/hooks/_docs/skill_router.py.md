@@ -1,0 +1,22 @@
+# skill_router.py
+- **Mục đích:** gợi ý đúng skill theo bảng, để agent không phải đoán và anh không phải nhớ khi nào gọi skill nào.
+- **Đầu vào / đầu ra:**
+  - `skill_router.py prompt` (UserPromptSubmit): đọc `prompt`, `cwd` → khớp thì in một dòng "[skill router] Matches: X (lý do). Load it…"; không khớp thì im lặng.
+  - `skill_router.py file` (PostToolUse `Edit|Write|MultiEdit`): đọc `tool_input` (đường dẫn + chữ mới) → khớp thì `{"decision":"block"}` để agent nạp skill và soát lại đoạn vừa viết.
+  - Bảng: `{HOME}/.claude/skill_routes.json` (`routes`: `skill`, `why`, và các điều kiện `prompt` regex / `cwd` chuỗi con / `files` glob + `content` regex; mọi điều kiện có mặt phải khớp).
+- **Logic chính:**
+  - `loaded_skills`: skill đã nạp trong phiên = lệnh gọi Skill (`"skill": "X"`) hoặc `/X` trong transcript → không gợi ý lại.
+  - Mỗi skill gợi ý tối đa một lần mỗi phiên (state `%TEMP%/claude-hooks/skill-router/<session>.json`).
+  - Route chỉ có `prompt` không chạy khi sửa file; route có `files` không chạy theo prompt.
+  - Dòng có `tool` (tên trong `mcp_catalog.json` hoặc `connectors`) thay cho `skill`: chỉ nhắc khi dự án hiện tại **chưa** duyệt công cụ đó trong mục `## Plugin / MCP` của MASTER (`tool_enabled`, dùng `project_tools.root_of/master_path/read_section`). Không ở trong dự án nào → im lặng. Lời nhắc bảo agent đề xuất bật, rồi `apply` với danh sách đầy đủ mới.
+- **Quyết định + lý do:**
+  - Chọn skill bằng bảng + hook thay vì quy tắc "1% cũng gọi": chắc hơn, chỉ tốn token khi khớp (2026-12-17, anh duyệt).
+  - 2026-12-17 tắt plugin superpowers (anh duyệt) và bỏ route `superpowers:systematic-debugging`; câu hỏi lên ý tưởng / giả định không nạp skill nào.
+  - Bảng học dần: khi anh nói thiếu/sai skill, agent thêm hoặc sửa một dòng trong bảng (quy tắc trong CLAUDE.md).
+  - Đọc stdin bằng UTF-8 và in UTF-8: Windows mặc định cp1252 làm hỏng tiếng Việt, regex không khớp.
+- **Dòng `ui` (2026-12-17):** connector claude.ai (figma, google-sheets, claude-docs, artifacts), plugin design/bio-research, skill claude.ai (widget iPhone/Android, computer-use, chrome, browser, deep-research, google-workspace, morning, import-memory). Khớp → nhắc: phiên có thì dùng, không có thì đưa anh bước bật (`how`). Thử 5 câu đúng.
+- **Lưu ý:** sửa mẫu regex bằng Write tool, không qua heredoc bash (heredoc biến `\b` thành backspace, từng làm hỏng 17 mẫu).
+- **Lưu ý khác:** route `tu-ngu-giao-dien` theo file chỉ chạy khi chữ mới có dấu tiếng Việt và file thuộc loại giao diện (không gồm `.py`). Lỗi bất kỳ → im lặng.
+- **Liên quan:** hooklib.py (`TurnState`), project_tools.py (đọc mục đã duyệt), `../skill_routes.json`, `~/.claude/skills/*/SKILL.md`.
+- **Được dùng bởi:** `~/.claude/settings.json` (UserPromptSubmit, PostToolUse); `{HOME}/agent-rules/build_setup_bundle.py` (đóng gói).
+- Cập nhật: 2026-12-17 (thêm dòng `tool` cho MCP/plugin/connector)

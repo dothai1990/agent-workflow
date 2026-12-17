@@ -1,0 +1,11 @@
+# hooklib.py
+- **Mục đích:** hàm dùng chung cho các hook.
+- **Các hàm:**
+  - `load_rows`: đọc transcript JSONL.
+  - `is_human` / `human_indexes` / `human_text`: tìm prompt thật của người dùng (`type=user`, `origin.kind=human`).
+  - `edited_files`: lấy các file sửa bằng Edit/Write/NotebookEdit/MultiEdit.
+  - `project_root`: thư mục gần nhất có `HANDOFF.md` hoặc `.git`. Trả về None nếu chạm `{HOME}`, gốc ổ, hoặc nằm trong `.claude/projects`, `.claude/plans`, `AppData`.
+  - `TurnState`: state JSON theo session ở `%TEMP%/claude-hooks/<hook>/<session_id>.json`.
+- **Lưu ý:** hook import file này bằng cách thêm thư mục của chính nó vào `sys.path`.
+- **Liên quan:** memory_checkpoint.py, docs_freshness.py, session_end_log.py.
+- Cập nhật: 2026-12-17

@@ -1,0 +1,293 @@
+{
+  "_doc": "Skill router table, read by hooks/skill_router.py. A route fires when ALL the conditions it has match: prompt = any regex matches the user's message (case-insensitive); cwd = any substring is in the working folder; files = any glob matches the edited file AND, if content is given, the new text matches that regex. Routes with \"tool\" (a name from mcp_catalog.json, or \"connectors\") instead of \"skill\" fire only when the current project has not approved that tool in its MASTER '## Plugin / MCP' section, and suggest proposing it. Each skill/tool is suggested at most once per session, and never if it is already loaded. Add or fix a row whenever the user says a skill was missed or wrong (CLAUDE.md rule). Docs: hooks/_docs/skill_router.py.md Rows with \"ui\" are things the user switches on/off in the UI (claude.ai connectors and skills, /plugin): they fire on a prompt match and tell the agent to use the tool if this session has it, else to give the user the 'how' line to enable it.",
+  "routes": [
+    {
+      "skill": "tu-ngu-giao-dien",
+      "why": "Vietnamese text shown to end users (UI copy)",
+      "prompt": [
+        "chữ (trên |hiện |trong )?(giao diện|màn hình|app)",
+        "câu chữ",
+        "từ ngữ",
+        "\\bnút\\b",
+        "\\bnhãn\\b",
+        "thông báo lỗi",
+        "ux ?copy",
+        "ui text",
+        "wording"
+      ]
+    },
+    {
+      "skill": "tu-ngu-giao-dien",
+      "why": "edited a UI file and the new text has Vietnamese",
+      "files": [
+        "*.html",
+        "*.htm",
+        "*.tsx",
+        "*.jsx",
+        "*.vue",
+        "*.svelte",
+        "*.gd",
+        "*.tscn",
+        "*.js",
+        "*.ts",
+        "*.kt",
+        "*.xml",
+        "*.dart"
+      ],
+      "content": "[ăâđêôơưĂÂĐÊÔƠƯạ-ỹ]"
+    },
+    {
+      "skill": "dataviz",
+      "why": "chart / dashboard",
+      "prompt": [
+        "biểu đồ",
+        "\\bchart",
+        "dashboard",
+        "đồ thị",
+        "visuali[sz]"
+      ]
+    },
+    {
+      "skill": "anthropic-skills:xlsx",
+      "why": "Excel / spreadsheet file in or out",
+      "prompt": [
+        "excel",
+        "\\.xlsx",
+        "\\bxlsx\\b",
+        "bảng tính",
+        "\\.csv"
+      ]
+    },
+    {
+      "skill": "anthropic-skills:docx",
+      "why": "Word document",
+      "prompt": [
+        "\\.docx",
+        "\\bdocx\\b",
+        "file word",
+        "văn bản word"
+      ]
+    },
+    {
+      "skill": "anthropic-skills:pdf",
+      "why": "PDF file",
+      "prompt": [
+        "\\bpdf\\b"
+      ]
+    },
+    {
+      "skill": "anthropic-skills:pptx",
+      "why": "slides / PowerPoint",
+      "prompt": [
+        "pptx",
+        "powerpoint",
+        "\\bslide"
+      ]
+    },
+    {
+      "skill": "anthropic-skills:skill-creator",
+      "why": "create or change a skill",
+      "prompt": [
+        "(tạo|viết|sửa|thêm) skill",
+        "skill mới",
+        "new skill"
+      ]
+    },
+    {
+      "skill": "update-config",
+      "why": "Claude Code settings.json / permissions / hooks config",
+      "prompt": [
+        "settings\\.json",
+        "permission",
+        "cấp quyền",
+        "(thêm|sửa|tạo) hook"
+      ]
+    },
+    {
+      "ui": "figma",
+      "kind": "connector/plugin",
+      "how": "claude.ai > Settings > Connectors: bật Figma; hoặc /plugin bật figma",
+      "why": "Figma / FigJam design files",
+      "prompt": [
+        "figma",
+        "figjam",
+        "file thiết kế",
+        "design file",
+        "code connect"
+      ]
+    },
+    {
+      "ui": "google-sheets",
+      "kind": "connector",
+      "how": "claude.ai > Settings > Connectors: bật Google Sheets",
+      "why": "read/write Google Sheets",
+      "prompt": [
+        "google ?sheets?",
+        "docs\\.google\\.com/spreadsheets",
+        "trang tính google"
+      ]
+    },
+    {
+      "ui": "claude-docs",
+      "kind": "connector",
+      "how": "claude.ai > Settings > Connectors: bật Claude Docs",
+      "why": "living docs on claude.ai",
+      "prompt": [
+        "claude docs",
+        "tài liệu claude",
+        "doc trên claude"
+      ]
+    },
+    {
+      "ui": "artifacts",
+      "kind": "connector",
+      "how": "claude.ai > Settings > Connectors: bật Artifacts",
+      "why": "publish shareable pages / dashboards",
+      "prompt": [
+        "\\bartifacts?\\b",
+        "publish",
+        "trang chia sẻ",
+        "link chia sẻ",
+        "chia sẻ (cho|với) (team|sếp|mọi người)",
+        "đăng (lên|trang)"
+      ]
+    },
+    {
+      "ui": "design (plugin)",
+      "kind": "plugin",
+      "how": "/plugin bật design (knowledge-work-plugins)",
+      "why": "design critique, a11y, design system, handoff, user research",
+      "prompt": [
+        "design critique",
+        "góp ý (thiết kế|giao diện)",
+        "review (thiết kế|giao diện|\\bui\\b|ux)",
+        "accessibility",
+        "\\ba11y\\b",
+        "wcag",
+        "độ tương phản",
+        "design system",
+        "dev handoff",
+        "user research",
+        "usability",
+        "\\bslack\\b",
+        "\\bnotion\\b",
+        "\\blinear\\b",
+        "intercom"
+      ]
+    },
+    {
+      "ui": "bio-research (plugin)",
+      "kind": "plugin",
+      "how": "/plugin bật bio-research (knowledge-work-plugins)",
+      "why": "life-science literature / drug / trial databases",
+      "prompt": [
+        "pubmed",
+        "biorxiv",
+        "medrxiv",
+        "chembl",
+        "clinical ?trials?",
+        "thử nghiệm lâm sàng",
+        "genomic",
+        "single.?cell",
+        "rna.?seq"
+      ]
+    },
+    {
+      "ui": "anthropic-skills:iphone-widget-builder",
+      "kind": "skill",
+      "how": "claude.ai > Settings > Capabilities/Skills: bật iphone-widget-builder",
+      "why": "iPhone home-screen widget",
+      "prompt": [
+        "iphone",
+        "\\bios widget"
+      ]
+    },
+    {
+      "ui": "anthropic-skills:android-widget-builder",
+      "kind": "skill",
+      "how": "claude.ai > Settings > Capabilities/Skills: bật android-widget-builder",
+      "why": "Android home-screen widget",
+      "prompt": [
+        "android widget",
+        "widget android",
+        "widget (màn hình chính|home)"
+      ]
+    },
+    {
+      "ui": "anthropic-skills:computer-use",
+      "kind": "skill",
+      "how": "claude.ai > Settings > Capabilities/Skills: bật computer-use",
+      "why": "control the desktop (click, type, screenshots)",
+      "prompt": [
+        "computer.?use",
+        "điều khiển máy",
+        "bấm (giúp|hộ) trên màn hình"
+      ]
+    },
+    {
+      "ui": "anthropic-skills:chrome-browser",
+      "kind": "skill",
+      "how": "claude.ai > Settings > Capabilities/Skills: bật chrome-browser (+ extension Claude in Chrome)",
+      "why": "act in the user's real Chrome",
+      "prompt": [
+        "\\bchrome\\b",
+        "trình duyệt của anh",
+        "đăng nhập (web|trang) (giúp|hộ)"
+      ]
+    },
+    {
+      "ui": "anthropic-skills:built-in-browser",
+      "kind": "skill",
+      "how": "claude.ai > Settings > Capabilities/Skills: bật built-in-browser",
+      "why": "browser pane of the desktop app",
+      "prompt": [
+        "trình duyệt (trong app|tích hợp)",
+        "browser pane"
+      ]
+    },
+    {
+      "ui": "anthropic-skills:deep-research",
+      "kind": "skill",
+      "how": "claude.ai > Settings > Capabilities/Skills: bật deep-research",
+      "why": "multi-source web research report",
+      "prompt": [
+        "deep research",
+        "nghiên cứu (sâu|kỹ)",
+        "tìm hiểu kỹ (trên mạng|nhiều nguồn)"
+      ]
+    },
+    {
+      "ui": "anthropic-skills:google-workspace",
+      "kind": "skill",
+      "how": "claude.ai > Settings > Capabilities/Skills: bật google-workspace",
+      "why": "Gmail, Drive, Calendar",
+      "prompt": [
+        "gmail",
+        "google drive",
+        "google calendar",
+        "lịch google"
+      ]
+    },
+    {
+      "ui": "anthropic-skills:morning",
+      "kind": "skill",
+      "how": "claude.ai > Settings > Capabilities/Skills: bật morning",
+      "why": "morning briefing",
+      "prompt": [
+        "morning brief",
+        "bản tin (buổi )?sáng",
+        "tóm tắt đầu ngày"
+      ]
+    },
+    {
+      "ui": "anthropic-skills:import-memory",
+      "kind": "skill",
+      "how": "claude.ai > Settings > Capabilities/Skills: bật import-memory",
+      "why": "import memory from another assistant",
+      "prompt": [
+        "import memory",
+        "nhập memory"
+      ]
+    }
+  ]
+}

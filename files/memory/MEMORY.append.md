@@ -1,0 +1,7 @@
+- [Folder README docs](folder-readme-docs.md) — DOCS_FLOW v2: _docs/<file>.md per code file, folder README, root MASTER; git-ignored
+- [Memory storage rules](memory-storage-rules.md) — memory = rules/decisions/pointers ≤1.5 KB; project state in project docs
+- [Session continuity](session-continuity.md) — read HANDOFF.md + folder READMEs by path first; update HANDOFF with every state change
+- [Vietnamese address](vietnamese-address.md) — user = "anh", I = "em" (anh calls me "chú"); never "chú" for myself
+- [Antigravity rules file](antigravity-rules-file.md) — agy + Antigravity read ~/.gemini/GEMINI.md; keep in sync with CLAUDE.md doc rules
+- [Per-project plugins/MCP](per-project-plugins-mcp.md) — all off globally; propose once per project, approved list in MASTER '## Plugin / MCP', never re-ask; mid-project gaps → propose
+- [Bash heredoc eats backslashes](bash-heredoc-backslash.md) — regex/escapes via heredoc break silently; write scripts with Write tool

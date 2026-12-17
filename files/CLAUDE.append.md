@@ -1,0 +1,26 @@
+## Docs beside files (all repos, incl. company repos) — full flow: `{HOME}/agent-rules/DOCS_FLOW.md`
+- Code keeps only short "why" comments. Every code file has its own doc `<folder>/_docs/<full file name>.md` (e.g. `_docs/curated.sql.md`); exempt: generated/data/lock/`__init__.py`/short config (index line only). Every folder with code has a `README.md` = overview + file index + "Liên kết" (how files connect). Repo root `README.md` = MASTER (folder map, how to run, conventions). `HANDOFF.md` at root = current state, one `## Nhánh: <branch>` section per branch. If a README is tracked by the team, the agent README goes to `<folder>/_docs/README.md`.
+- Read flow: HANDOFF section of the current branch → (MASTER only if new to the repo / cross-folder) → `_docs/<file>.md` of each touched file (Bản đồ, Liên quan, Được dùng bởi) → folder README only for add/delete/rename or multi-file work; all opened by path (git-ignored). If the file changed after the doc's `Cập nhật`, fix the doc first. Shortcut: `python {HOME}/agent-rules/readdoc.py <files>` prints exactly this read set; `--check` checks docs after shell edits.
+- Docs find, raw decides (DOCS_FLOW §3b): never change code from the doc alone; read raw what you change + what it uses (whole file if ≤ ~300 lines, else the Bản đồ block); code beats doc; logic answers/reviews and spec conclusions cite the raw code/text; before changing a contract read the raw usages listed in "Được dùng bởi".
+- Cross-repo links: in a file doc's "Liên quan" write `<repo>:<path> — qua: <contract>` (table/columns, DAG id, gate, endpoint, variable), on BOTH sides; summarise in folder README "Ngoài repo" and MASTER "Liên kết ngoài repo". Changing a contract → update the other side's docs and its HANDOFF if work is needed there (DOCS_FLOW §4 rows 22-24).
+- Update docs in the SAME turn as the change; for new/delete/rename/move/split/merge/branch/config cases follow the DOCS_FLOW §4 table. End-of-turn self-check = DOCS_FLOW §5.
+- `README.md`, `HANDOFF.md`, `_docs/` are globally git-ignored (`~/.config/git/ignore`); never write agent notes into a tracked team README. Every agent brief names the docs to read and update. Hooks: Stop `docs_freshness.py`, SessionEnd `session_end_log.py`. Keep `~/.gemini/GEMINI.md` in sync when these rules change, then rerun `python {HOME}/agent-rules/build_setup_bundle.py` (setup bundle for other machines).
+- User closes sessions anytime: update HANDOFF.md whenever project state changes, never wait for "end of session".
+
+## Skills
+- Hook `skill_router.py` suggests skills from `~/.claude/skill_routes.json`; load a suggested skill unless it clearly does not fit, and say "Dùng skill: <name>" whenever a skill is used.
+- superpowers plugin disabled 2026-12-17 (user): no "invoke a skill at 1% chance" rule; pick skills from the router table or a clear description match.
+- When the user says a skill was missed, wrong or unneeded, add/fix/remove the row in `skill_routes.json` in the same turn (the table learns; the user never has to remember skills).
+
+## Tools per project (plugins / MCP / claude.ai connectors)
+- All off machine-wide (2026-12-17). Each project enables only its approved list: MASTER README section `## Plugin / MCP`, applied by `python {HOME}/.claude/hooks/project_tools.py apply <root> --plugins .. --mcp .. --ui .. --note ..` (catalog: `project_tools.py catalog`). The SessionStart hook says what is approved here.
+- No section yet → before the first task, propose ONCE (may be "none") with the skills that fit; apply after the user's OK. Section exists → never ask again.
+- Mid-project: `skill_router` flags requests that match a tool this project has not approved (rows with "tool" in `skill_routes.json`; add trigger words there when the user says a tool was missed). When a new request needs something this project lacks (an MCP/plugin from the catalog, or no skill fits), stop before the part that needs it and propose in a short block: what is missing, why, the option (enable X / write skill Y + router row / install Z) and its token cost. On OK: apply (effective next session: say so) or create the skill + `skill_routes.json` row. Don't propose when existing tools cover the need.
+- UI-only items (claude.ai connectors such as Figma/Sheets/Docs/Artifacts, claude.ai skills, synced plugins via /plugin) can't be switched by script: they are in `mcp_catalog.json` "ui_only" with a "how" step, and `skill_router` "ui" rows flag them. If the session lacks one, give the user the "how" line; record per project with `apply --ui`.
+- Before saying something can't be done, check `project_tools.py catalog`: if a disabled item covers it, propose enabling it.
+- Never put MCP secrets into READMEs, docs or the setup bundle.
+
+## Memory
+- Memory = user rules, corrections, confirmed approaches, standing decisions, pointers. One fact per file, ≤1.5 KB, index line ≤200 chars; update an existing file rather than duplicate.
+- Project state, round results and logs go to the project's docs (HANDOFF.md, docs/…); memory keeps only a pointer + standing decisions.
+- Save at the moment the user states a rule or decision. Stop hook `hooks/memory_checkpoint.py` asks once per turn when a message looks like one, and every 20 prompts. `python ~/.claude/hooks/memory_lint.py` checks the folder (SessionStart runs it in --brief mode).

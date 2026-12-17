@@ -1,0 +1,24 @@
+# docs_freshness.py
+- **Mục đích:** Stop hook giữ luồng tài liệu theo DOCS_FLOW v2 (`{HOME}/agent-rules/DOCS_FLOW.md`).
+- **Kiểm tra mỗi file code sửa trong lượt:**
+  - `<dir>/_docs/<tên file>.md` phải tồn tại và không cũ hơn file.
+  - README thư mục (`_docs/README.md` hoặc `README.md`) phải tồn tại và có tên file.
+  - File miễn trừ (cấu hình/dữ liệu/sinh tự động/`__init__.py`, xem `EXEMPT_EXT`, `EXEMPT_NAMES`) chỉ cần dòng mục lục. Nếu thư mục của nó không có README thì README thư mục cha phải liệt kê nó.
+- **Kiểm tra mỗi thư mục có thay đổi:** `_docs/*.md` mồ côi, tức file code tương ứng không còn.
+- **Kiểm tra link khác repo:**
+  - Lấy các link `repo:đường/dẫn` trong doc của file vừa sửa, và trong mọi `_docs/*.md` hoặc README được sửa trong lượt.
+  - Repo cùng tên nằm cạnh repo hiện tại (cùng thư mục cha, có `.git`) mà đường dẫn không tồn tại thì báo "broken cross-repo link".
+  - Repo không có trên máy, `http:`, `D:/…` và chữ thường kiểu "Mục đích:" thì bỏ qua (regex `XREF`).
+  - Đã thử 2026-12-17: chỉ báo đúng link hỏng.
+- **Kiểm tra mỗi dự án có thay đổi:** `HANDOFF.md` thiếu, hoặc cũ hơn các file vừa sửa **và** không được agent sửa trong phiên này trong vòng 2 giờ (`HANDOFF_QUIET_S`). Nhờ vậy chỉ nhắc một lần, không nhắc mọi lượt.
+- **Cấu trúc:** phần kiểm tra nằm ở `check_files(files, handoff_fresh)`; `main()` chỉ đọc transcript rồi gọi nó. `agent-rules/readdoc.py --check` gọi lại cùng hàm này (agent khác Claude, hoặc file sửa bằng shell).
+- **Phạm vi:**
+  - File trong một dự án (`hooklib.project_root`).
+  - File ngoài dự án mà thư mục đã có README (opt-in, ví dụ `~/.claude/hooks`, `agent-rules`).
+  - Bỏ qua: `.md/.log/.tmp`; `node_modules, .git, __pycache__, venv, dist, build, out, target, dbt_packages, logs, _docs`; `.claude/projects`, `.claude/plans`, `AppData`.
+- **Giới hạn:**
+  - Chỉ thấy sửa qua Edit/Write, không thấy sửa bằng shell, nên xoá file bằng `rm` không bị bắt, trừ khi thư mục đó có file khác được sửa.
+  - Sửa bằng shell: chạy `python {HOME}/agent-rules/readdoc.py --check` trong repo để bắt theo `git status`.
+- **Liên quan:** hooklib.py, `{HOME}/agent-rules/DOCS_FLOW.md` §5–6.
+- **Được dùng bởi:** `{HOME}/agent-rules/readdoc.py` (`--check` import `check_files`).
+- Cập nhật: 2026-12-17 (check_files tách riêng; nới nhắc HANDOFF)
