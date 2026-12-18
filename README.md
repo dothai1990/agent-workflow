@@ -15,7 +15,7 @@ Bộ cài luồng làm việc cho coding agent (Claude Code, Antigravity…): do
 |---|---|
 | START_HERE.md | Điểm vào cho agent |
 | SETUP_AGENT_WORKFLOW.md | Hướng dẫn từng bước + toàn bộ nội dung file (phụ lục) |
-| files/agent-rules/ | DOCS_FLOW.md (quy tắc doc), readdoc.py, scaffold_docs.py, first_run.py |
+| files/agent-rules/ | DOCS_FLOW.md (quy tắc doc), TOOLS_FLOW.md (plugin/MCP theo dự án), readdoc.py, scaffold_docs.py, first_run.py |
 | files/.claude/hooks/ | Hook Claude Code + doc của từng hook |
 | files/.claude/skill_routes.json | Bảng định tuyến skill / công cụ |
 | files/.claude/skills/ | Skill dùng chung |

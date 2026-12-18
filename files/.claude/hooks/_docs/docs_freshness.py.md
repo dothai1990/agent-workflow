@@ -21,4 +21,4 @@
   - Sửa bằng shell: chạy `python {HOME}/agent-rules/readdoc.py --check` trong repo để bắt theo `git status`.
 - **Liên quan:** hooklib.py, `{HOME}/agent-rules/DOCS_FLOW.md` §5–6.
 - **Được dùng bởi:** `{HOME}/agent-rules/readdoc.py` (`--check` import `check_files`).
-- Cập nhật: 2026-12-17 (check_files tách riêng; nới nhắc HANDOFF)
+- Cập nhật: 2026-12-18 (lời chặn: sửa doc TRƯỚC câu trả lời cuối; nếu đã chặn thì kết thúc bằng kết quả chính 1–3 dòng)

@@ -160,7 +160,11 @@ def apply(args):
         s.pop("enabledPlugins")
     if mcps:
         s["enabledMcpjsonServers"] = sorted(set(s.get("enabledMcpjsonServers", [])) - set(cat.get("mcp", {})) | set(mcps))
-    elif "enabledMcpjsonServers" in s:
+        # 2.1.352 still shows "Pending approval" with enabledMcpjsonServers alone; .mcp.json holds only approved servers
+        s["enableAllProjectMcpServers"] = True
+    else:
+        s.pop("enableAllProjectMcpServers", None)
+    if not mcps and "enabledMcpjsonServers" in s:
         s["enabledMcpjsonServers"] = [x for x in s["enabledMcpjsonServers"] if x not in cat.get("mcp", {})]
         if not s["enabledMcpjsonServers"]:
             s.pop("enabledMcpjsonServers")

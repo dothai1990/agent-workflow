@@ -176,7 +176,8 @@ def main():
         "File doc = <folder>/_docs/<file>.md (purpose, inputs/outputs, logic, decisions + why, gotchas, Bản đồ "
         "(anchors, large files), Liên quan, Được dùng bởi, 'Cập nhật: YYYY-MM-DD'); folder README = overview + index + "
         "'Liên kết'; HANDOFF = current state of the branch section. If the change does not alter anything a doc says "
-        "(typo, format), say so in one line."
+        "(typo, format), say so in one line. Next time update docs BEFORE writing the final answer. After fixing, "
+        "end with the key result of your answer again in 1-3 lines, so the answer stays at the bottom."
         % "\n  ".join(problems)
     )
     print(json.dumps({"decision": "block", "reason": reason}))

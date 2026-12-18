@@ -16,4 +16,4 @@
 | CLAUDE.append.md | thêm vào cuối {HOME}/.claude/CLAUDE.md |
 
 Xong thì chạy kiểm tra §8, chạy lần đầu §8b (`first_run.py`: chạy thử trước, chờ người dùng OK rồi mới `--write`), và báo cáo theo §9.
-Tạo ngày 2026-12-17 từ máy chính bằng `agent-rules/build_setup_bundle.py`.
+Tạo ngày 2026-12-18 từ máy chính bằng `agent-rules/build_setup_bundle.py`.

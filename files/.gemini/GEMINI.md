@@ -24,6 +24,7 @@ The user works with several coding agents (Antigravity, Claude Code, others) on 
    - Shortcut: `python {HOME}/agent-rules/readdoc.py <files you will touch>` prints exactly the read set (HANDOFF branch section + file docs + stale flags).
    - **Cross-repo links:** in a file doc's "Liên quan" write `<repo>:<path> — qua: <contract>` (table/columns, DAG id, gate, endpoint, variable). Write them on BOTH sides, and summarise in the folder README ("Ngoài repo") and the MASTER ("Liên kết ngoài repo"). Before changing a contract, read the other side's doc.
 3. **Update in the same turn as the change**, never "later". Follow the DOCS_FLOW §4 table for the scenario.
+   - Do these updates BEFORE writing your final answer, so the answer is the last thing the user reads (one short line may list what was updated).
    - Trivial edits (typo, format) need no doc change.
    - Update `HANDOFF.md` when the project state changes (step done, decision, next step, long run finished). The user closes sessions at any moment.
    - Leave alone the auto section `## Nhật ký tự động khi đóng phiên` at the end of `HANDOFF.md`.
@@ -36,5 +37,6 @@ The user works with several coding agents (Antigravity, Claude Code, others) on 
    - folder indexes match the files that exist;
    - no orphan docs are left, and both sides of every cross-repo link you touched are updated;
    - HANDOFF matches reality.
+6. **Context hygiene** (every tool result is re-sent on every later call): shell output likely > ~100 lines → write it to a file, then grep/head/tail; a running job's log → `tail -n`/grep, never read it whole again; a Confluence page → fetch once, save to `docs/research/<page>.md`, then read/grep the file. Don't re-read a file you already have; read only the lines you need.
 
-Cập nhật: 2026-12-17
+Cập nhật: 2026-12-18

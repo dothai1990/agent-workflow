@@ -1,10 +1,13 @@
 # memory_checkpoint.py
-- **Mục đích:** Stop hook, giảm việc quên lưu memory.
-- **Khi nào chặn (tối đa 1 lần mỗi lượt người dùng):**
-  - Prompt cuối khớp regex `SIGNAL` về quy tắc/quyết định. VN: "từ giờ", "luôn", "không bao giờ", "đừng", "nhớ", "quy tắc", "chốt", "đồng ý", "bỏ quy tắc"…; EN: always, never, from now on, remember…
-  - Hoặc đã qua `EVERY_N = 20` prompt kể từ lần checkpoint trước.
-- **Bỏ qua:** lượt đó đã ghi vào thư mục memory.
-- **Kết quả:** block, yêu cầu Claude tự xét có gì cần lưu. Nếu không có thì trả lời đúng 1 dòng "Memory: không có gì mới cần lưu." (không được để trống, vì Claude Code bắt mỗi lượt phải có câu trả lời hiển thị).
-- **Lưu ý:** mỗi lần chặn tốn thêm 1 lượt model. Regex còn bắt nhầm (ví dụ câu hỏi có chữ "từ giờ"). Hẹp lại `SIGNAL` nếu bị nhắc thừa nhiều.
-- **Liên quan:** hooklib.py, memory_lint.py.
-- Cập nhật: 2026-12-17
+- **Mục đích:** giảm việc quên lưu memory, mà câu trả lời chính vẫn nằm cuối cùng.
+- **Hai chế độ:**
+  - `memory_checkpoint.py prompt` (UserPromptSubmit): tin nhắn khớp regex `SIGNAL` (VN: "từ giờ", "luôn", "không bao giờ", "đừng", "nhớ", "quy tắc", "chốt", "đồng ý", "bỏ quy tắc"…; EN: always, never, from now on, remember…) hoặc đủ `EVERY_N = 20` prompt → chèn một dòng "[memory] … lưu TRƯỚC khi viết câu trả lời cuối". Ghi `prompted_key` (sha1 của 300 ký tự đầu tin nhắn) vào state.
+  - không tham số (Stop, lưới an toàn): chỉ chặn khi tin nhắn khớp `SIGNAL`, chế độ prompt **chưa** nhắc cho đúng tin nhắn này (`prompted_key` khác), và lượt đó chưa ghi gì vào thư mục memory (Edit/Write, hoặc lệnh Bash/PowerShell có `<slug home>/memory`, slug = đường dẫn home đổi `:/` thành `-`, chữ thường, vd `d--users-me/memory`). Lời chặn bảo kết thúc bằng kết quả chính lặp lại 1–3 dòng.
+- **Quyết định + lý do:**
+  - 2026-12-18 anh phàn nàn: hook Stop chạy sau câu trả lời nên đoạn lưu memory / sửa doc chen vào cuối, phải kéo lên xem câu trả lời. Chuyển nhắc sang lúc nhận tin (lưu trong lúc làm), Stop chỉ còn là lưới an toàn; quy tắc "Reply order" trong CLAUDE.md.
+  - Trước đây hook không thấy memory ghi bằng Bash → nhắc thừa; nay bắt cả lệnh shell.
+- **Lưu ý:** regex còn bắt nhầm câu hỏi có chữ "luôn", "đồng ý"…: chế độ prompt chỉ chèn một dòng nên rẻ; chỉ lưu khi thật có điều mới. Đọc stdin/in ra bằng UTF-8.
+- **Đã thử 2026-12-18:** tin "từ giờ luôn trả lời ngắn" → chèn dòng nhắc; "chạy lại model staging" → im lặng.
+- **Liên quan:** hooklib.py (`TurnState`, `edited_files`, `tool_uses`), memory_lint.py, `~/.claude/CLAUDE.md` mục Memory + "Reply order".
+- **Được dùng bởi:** `~/.claude/settings.json` (UserPromptSubmit `prompt`, Stop).
+- Cập nhật: 2026-12-18

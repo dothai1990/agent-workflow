@@ -4,7 +4,7 @@
   - `hook` (SessionStart, đọc `cwd`): chưa có mục → nhắc agent đề xuất một lần kèm danh sách có thể bật; có mục → một dòng "Approved here: …" + tên trong kho.
   - `catalog`: liệt kê kho (không in bí mật). `status [<dir>]`: mục đã duyệt + những gì đang áp dụng.
   - `apply <dir> --plugins a,b --mcp x,y --ui a,b --note ".."`: ghi đúng danh sách đó (thay hẳn, không cộng dồn) vào:
-    - `<root>/.claude/settings.local.json`: `enabledPlugins` (true cho plugin chọn; bỏ key để quay về tắt toàn máy), `enabledMcpjsonServers`;
+    - `<root>/.claude/settings.local.json`: `enabledPlugins` (true cho plugin chọn; bỏ key để quay về tắt toàn máy), `enabledMcpjsonServers` + `enableAllProjectMcpServers: true` khi có MCP (bỏ khi không còn MCP);
     - `<root>/.mcp.json`: cấu hình máy chủ lấy từ kho;
     - MASTER: thay mục `## Plugin / MCP` (hoặc chèn trước dòng `Cập nhật:`; MASTER chưa có thì tạo).
 - **Kho:** `{HOME}/.claude/mcp_catalog.json` (`plugins`, `mcp` có `config` chứa token, `ui_only` = connector/skill/plugin bật trên giao diện + bước bật). Chỉ nằm trên máy.
@@ -12,6 +12,7 @@
   - 2026-12-17 anh duyệt: tắt hết để bớt token nạp sẵn mỗi phiên; đề xuất một lần mỗi dự án, ghi vào MASTER để không hỏi lại; giữa chừng thiếu công cụ thì đề xuất thêm.
   - Token MCP ghi thẳng trong cấu hình gốc, nên `.mcp.json` phải bị git bỏ qua: `apply` từ chối nếu file được git theo dõi hoặc `git check-ignore` không bỏ qua. `.mcp.json` và `.claude/settings.local.json` đã vào `~/.config/git/ignore`.
   - Phiên bản Claude Code 2.1.319 không có `projects` trong `~/.claude.json` và `claude mcp` không chạy được trong phiên, nên dùng `.mcp.json` dự án + `enabledMcpjsonServers` (không hỏi duyệt máy chủ).
+  - 2026-12-18 (bản 2.1.352): MCP dự án vẫn `pending` (cả `claude -p`) dù có `enabledMcpjsonServers` + `enableAllProjectMcpServers` (anh OK ghi cờ này). Lý do thật: thư mục chưa được tin cậy, `~/.claude.json` không có mục `projects` cho repo (`hasTrustDialogAccepted`). Cần mở `claude` tương tác trong repo và bấm tin cậy 1 lần; em không tự ghi cờ tin cậy.
   - `/context` phiên mới 2026-12-17: biến `ENABLE_CLAUDEAI_MCP_SERVERS` và `enabledPlugins` = false **không** tắt được connector claude.ai và plugin đồng bộ. Các thứ đó thành mục "ui_only" trong kho (kèm bước bật `how`); `--ui` chỉ ghi vào MASTER để anh tự bật trên giao diện.
 - **Lưu ý:** thay đổi có hiệu lực từ phiên sau. Plugin đồng bộ từ claude.ai (figma, design, bio-research) tắt bằng `enabledPlugins` = false: cần xác nhận ở phiên mới; nếu vẫn hiện thì tắt trong `/plugin` hoặc trên claude.ai.
 - **Liên quan:** hooklib.py (`project_root`), `../mcp_catalog.json`, `../settings.json` (tắt toàn máy), `{HOME}/agent-rules/DOCS_FLOW.md` §2 (MASTER).

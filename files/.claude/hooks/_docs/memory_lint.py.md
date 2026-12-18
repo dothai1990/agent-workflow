@@ -6,13 +6,13 @@
 - **ERROR:**
   - thiếu frontmatter / `name` / `description` / `type`;
   - type sai;
-  - file không có trong MEMORY.md;
+  - file không có trong MEMORY.md hay mục lục phụ `projects-index.md` (mục lục phụ phải được MEMORY.md trỏ tới);
   - MEMORY.md trỏ tới file không tồn tại.
 - **WARN:**
-  - file > 2000 byte;
+  - file > 2000 byte (trừ `projects-index.md`);
   - `name` khác tên file;
   - feedback/project thiếu `**Why:**`;
   - MEMORY.md > 10 KB hoặc có dòng > 220 ký tự.
 - **INFO:** không đổi quá 90 ngày; `[[link]]` chưa có memory.
 - **Liên quan:** memory_checkpoint.py.
-- Cập nhật: 2026-12-17
+- Cập nhật: 2026-12-18

@@ -12,6 +12,7 @@ import sys
 
 MEM = "{MEMORY_DIR}"
 INDEX = "MEMORY.md"
+SUBINDEX = "projects-index.md"  # project/domain index, listed in MEMORY.md; exempt from the size limit
 TYPES = {"user", "feedback", "project", "reference"}
 MAX_FILE = 2000          # bytes; target is <=1.5 KB, warn above 2 KB
 MAX_INDEX = 10000        # bytes; MEMORY.md is loaded every session
@@ -37,6 +38,11 @@ def main(brief):
     with open(os.path.join(MEM, INDEX), encoding="utf-8") as f:
         index = f.read()
     linked = re.findall(r"\]\(([^)]+\.md)\)", index)
+    # second index (not loaded every session): its links count as listed
+    sub = os.path.join(MEM, SUBINDEX)
+    if os.path.exists(sub) and SUBINDEX in linked:
+        with open(sub, encoding="utf-8") as f:
+            linked += re.findall(r"\]\(([^)]+\.md)\)", f.read())
     names = {}
 
     for fn in files:
@@ -56,7 +62,7 @@ def main(brief):
             issues.append(("WARN", fn, "name '%s' != filename" % fm["name"]))
         names[fm.get("name") or fn[:-3]] = fn
         size = len(text.encode("utf-8"))
-        if size > MAX_FILE:
+        if size > MAX_FILE and fn != SUBINDEX:
             issues.append(("WARN", fn, "%d bytes > %d: move details to project docs, keep a pointer" % (size, MAX_FILE)))
         if fn not in linked:
             issues.append(("ERROR", fn, "not listed in MEMORY.md"))

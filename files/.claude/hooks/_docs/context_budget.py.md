@@ -1,0 +1,17 @@
+# context_budget.py
+- Mục đích: hook PostToolUse (mọi công cụ) giữ ngữ cảnh gọn. Im lặng, chỉ thêm một dòng `additionalContext` khi một luật chạm ngưỡng. Lỗi gì cũng bỏ qua, không bao giờ chặn công cụ.
+- Vì sao: `agent-rules/read_audit.py` (30 ngày, 2026-12-18): agent con > 60 lượt và phiên chính > 400 lượt chiếm phần lớn chi phí; kết quả lẻ tốn nhất là lệnh shell ra > 3k token, trang Confluence đọc nguyên và log đọc lại nhiều lần.
+- Luật:
+  - Agent con (payload có `agent_id`): lượt 60 rồi mỗi 20 lượt → "xong bước này thì báo cáo ngay".
+  - Phiên chính (không có `agent_id`): lượt 300 rồi mỗi 100 → "cập nhật HANDOFF, chạy `agent-rules/next_session.py "<HANDOFF đầy đủ>" "<mục>" "<bước tiếp>" --cwd <cwd>` (ghi next-session.md + đặt câu điền sẵn của Ctrl+Alt+N), kết thúc câu trả lời bằng: nhấn Ctrl+Alt+N rồi Enter".
+  - Ctrl+Alt+N = `%APPDATA%/Code/User/keybindings.json`: lệnh `vscode.open` với `vscode://anthropic.claude-code/open?prompt=<câu chứa đường dẫn HANDOFF đầy đủ, do next_session.py ghi>` → tab Claude mới trong thư mục đang mở, câu lệnh điền sẵn, không qua trình duyệt. (Khung chat chỉ cho bấm link http/https/file, nên không dùng link `vscode://` trong câu trả lời được; link qua vscode.dev thì phải qua trình duyệt và gửi đường dẫn ra ngoài.) `.claude/next-session.md` có trong git ignore toàn máy.
+  - Bash/PowerShell ra > 3k token (ký tự / 3,5) → "lần sau ghi ra file rồi grep/head/tail".
+  - Read: file log (`.log/.out/.err`, thư mục `log(s)`) đọc lần 2 trở đi → dùng tail/grep; file khác đọc lần thứ 3 → dùng lại hoặc đọc theo đoạn.
+  - `*confluence_get_page`: lần đầu > 3k token → lưu vào `docs/research/`, gọi với `include_metadata: false`; cùng trang lần 2 trở đi → đọc file đã lưu.
+- Trạng thái: `%TEMP%/claude-hooks/ctx-<agent_id hoặc session_id>.json` (`n`, `reads`, `pages`); ghi qua file tạm + `os.replace`.
+- Tốc độ: chạy sau MỌI lần gọi công cụ nên đăng ký bằng `{HOME}/AppData/Local/Programs/Python/Python310/python.exe -I -S …` (~0,28 s). `python …` qua PATH mất ~2 s do nạp `site` (đo 2026-12-18). Hook chỉ dùng thư viện chuẩn nên `-S` an toàn.
+- Thử: env `CTX_SUB_N`, `CTX_MAIN_N`, `CTX_BIG_TOK` hạ ngưỡng. Đã thử 2026-12-18: 12 ca giả lập đạt; chạy thật `claude -p` với `CTX_SUB_N=2` → agent con haiku nhận lời nhắc và dừng sau 2 lệnh.
+- Bản đồ: `state_path` · `load`/`save` · `out_text` (lấy chữ từ tool_response: stdout/stderr/content…) · `notes_for` (các luật) · `main`.
+- Liên quan: payload hook của Claude Code (`agent_id`, `agent_type` chỉ có trong agent con; `tool_response` của shell là dict `stdout/stderr`). Quy tắc tương ứng trong `~/.claude/CLAUDE.md` (Agent delegation: dòng "Context hygiene").
+- Được dùng bởi: `~/.claude/settings.json` hooks.PostToolUse (không matcher); bộ cài `agent-rules/build_setup_bundle.py` + `setup_header.md` §6.
+- Cập nhật: 2026-12-18

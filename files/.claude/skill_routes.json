@@ -155,7 +155,7 @@
     {
       "ui": "design (plugin)",
       "kind": "plugin",
-      "how": "/plugin bật design (knowledge-work-plugins)",
+      "how": "/plugin bật design (@synced, đồng bộ từ claude.ai)",
       "why": "design critique, a11y, design system, handoff, user research",
       "prompt": [
         "design critique",
@@ -178,7 +178,7 @@
     {
       "ui": "bio-research (plugin)",
       "kind": "plugin",
-      "how": "/plugin bật bio-research (knowledge-work-plugins)",
+      "how": "/plugin bật bio-research (@synced, đồng bộ từ claude.ai)",
       "why": "life-science literature / drug / trial databases",
       "prompt": [
         "pubmed",

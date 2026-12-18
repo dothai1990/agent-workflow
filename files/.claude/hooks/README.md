@@ -4,7 +4,7 @@ Hook của Claude Code (đăng ký trong `~/.claude/settings.json`) và công c�
 | File | Sự kiện | Mục đích (một dòng) | Doc |
 |---|---|---|---|
 | hooklib.py | — | Hàm dùng chung: đọc transcript, file đã sửa, gốc dự án, state theo lượt | _docs/hooklib.py.md |
-| memory_checkpoint.py | Stop | Nhắc lưu memory khi có quy tắc/quyết định, và mỗi 20 prompt | _docs/memory_checkpoint.py.md |
+| memory_checkpoint.py | UserPromptSubmit `prompt` + Stop (lưới an toàn) | Nhắc lưu memory ngay khi nhận tin có quy tắc/quyết định (và mỗi 20 prompt), để câu trả lời vẫn nằm cuối | _docs/memory_checkpoint.py.md |
 | docs_freshness.py | Stop | Kiểm tra `_docs/<file>.md`, mục lục README, doc mồ côi, HANDOFF | _docs/docs_freshness.py.md |
 | session_end_log.py | SessionEnd | Ghi mục bàn giao máy móc vào HANDOFF.md | _docs/session_end_log.py.md |
 | memory_lint.py | SessionStart (`--brief`) | Kiểm tra thư mục memory | _docs/memory_lint.py.md |
@@ -12,6 +12,7 @@ Hook của Claude Code (đăng ký trong `~/.claude/settings.json`) và công c�
 | project_tools.py | SessionStart + lệnh tay | Plugin/MCP theo dự án: báo đã duyệt gì, hoặc nhắc đề xuất một lần; `apply` ghi MASTER + cấu hình dự án | _docs/project_tools.py.md |
 | skill_router.py | UserPromptSubmit + PostToolUse Edit/Write | Gợi ý đúng skill theo bảng `../skill_routes.json`; nhắc đề xuất MCP/plugin/connector khi dự án chưa bật; mỗi mục tối đa 1 lần/phiên | _docs/skill_router.py.md |
 | delegate_reminder.py | UserPromptSubmit | Nhắc quy tắc giao việc, prompt đầu rồi mỗi 10 prompt | _docs/delegate_reminder.py.md |
+| context_budget.py | PostToolUse (mọi công cụ) | Nhắc giữ ngữ cảnh gọn: agent con ~60 lượt thì báo cáo, phiên chính ~300 lượt thì HANDOFF + phiên mới; cảnh báo lệnh shell ra > 3k token, đọc lại log/file, trang Confluence đọc nguyên hoặc đọc lại | _docs/context_budget.py.md |
 | bg_wait_guard.py | Stop | Không cho hứa "sẽ báo khi xong" khi việc nền chưa xong | — (có từ trước, chưa mô tả) |
 | wait_bg.py | — | Chờ việc nền ở tiền cảnh | — (có từ trước, chưa mô tả) |
 

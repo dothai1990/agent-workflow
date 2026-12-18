@@ -28,11 +28,12 @@ Generated from the live files on the main machine by `agent-rules/build_setup_bu
    - If a file changed after its doc's `Cập nhật` date, fix the doc first.
    - Full flow with a 24-scenario update table: `DOCS_FLOW.md` (Appendix A).
 6. **Hooks (Claude Code)**:
-   - `memory_checkpoint.py` (Stop): asks to save memory when the user's message looks like a rule or decision, and every 20 prompts. If nothing is new, the reply is the one line "Memory: không có gì mới cần lưu.".
+   - `memory_checkpoint.py prompt` (UserPromptSubmit) + `memory_checkpoint.py` (Stop, safety net): reminds at prompt time to save rules/decisions before writing the final answer, so the answer stays the last text; the Stop part blocks only if that reminder did not run and nothing was saved.
    - `docs_freshness.py` (Stop): flags edited code files with a missing/older `_docs/<file>.md`, files missing from the folder index, orphan `_docs/*.md`, and a stale or missing HANDOFF.md.
    - `session_end_log.py` (SessionEnd).
    - `skill_router.py` (UserPromptSubmit `prompt` + PostToolUse Edit|Write|MultiEdit `file`): routes from the table `{HOME}/.claude/skill_routes.json`, once per session per item. Row kinds: `skill` (load it), `tool` (MCP the project has not approved → propose), `ui` (claude.ai connector/skill or synced plugin switched on in the UI → use it if present, else give the user the `how` step).
    - `delegate_reminder.py` (UserPromptSubmit): one-line delegation reminder on prompt 1 and every 10th (the full rule is in CLAUDE.md).
+   - `context_budget.py` (PostToolUse, all tools): counts tool calls per subagent / main session; nudges a subagent to report at ~60 calls (then every 20) and the main session to update HANDOFF + start fresh at ~300 (then every 100); flags shell output > 3k tokens, re-read logs or files, and whole or repeated Confluence pages. Silent otherwise.
    - `memory_lint.py --brief` (SessionStart).
    - `project_tools.py hook` (SessionStart): says which plugins/MCP the project has approved, or asks the agent to propose once (§4b).
    - Every hook fails open and blocks at most once per user turn.
@@ -71,7 +72,7 @@ Check in any repo: `git check-ignore -v --no-index some/dir/README.md` must name
 
 ## 3. Create the files from Appendix A
 - `{HOME}/agent-rules/DOCS_FLOW.md`
-- The scripts in `{HOME}/.claude/hooks/`: `hooklib.py`, `memory_checkpoint.py`, `docs_freshness.py`, `session_end_log.py`, `memory_lint.py`, `skill_router.py`, `project_tools.py`, `delegate_reminder.py`; the table `{HOME}/.claude/skill_routes.json`; `{HOME}/agent-rules/readdoc.py`, `scaffold_docs.py`, `first_run.py`.
+- The scripts in `{HOME}/.claude/hooks/`: `hooklib.py`, `memory_checkpoint.py`, `docs_freshness.py`, `session_end_log.py`, `memory_lint.py`, `skill_router.py`, `project_tools.py`, `delegate_reminder.py`, `context_budget.py`; the table `{HOME}/.claude/skill_routes.json`; `{HOME}/agent-rules/readdoc.py`, `scaffold_docs.py`, `first_run.py`.
 
 Path constants inside the scripts:
 - `HOME`, `MEMORY_DIR` / `MEM`, and the skip prefixes `.claude/projects`, `.claude/plans`, `AppData`. On Linux/macOS, `AppData` simply never matches. Keep it, or replace it with the platform's temp root.
@@ -87,12 +88,14 @@ Goal: fewer tokens loaded every session (measured on the main machine: plugin/MC
    `ui_only` = the same list as the `ui` rows of `skill_routes.json` (copy names, why → what, how).
 3. **UI-only items** (the script cannot switch them): ask the user to
    - turn off claude.ai connectors not needed everywhere (Figma, Google Sheets, Claude Docs, Artifacts): claude.ai → Settings → Connectors. These are account-wide: if the user already did it from the main machine, skip.
-   - turn off synced plugins (figma, design, bio-research): `/plugin` in a Claude Code session on this machine.
+   - synced plugins (figma, design, bio-research): the agent can do it: `claude plugin list` shows them as `<name>@synced`; run `claude plugin disable <name>@synced` (the marketplace name has no effect). Also set env `ENABLE_CLAUDEAI_MCP_SERVERS=false` and `permissions.deny: ["mcp__claude-artifacts"]` in `{HOME}/.claude/settings.json` (details: `{HOME}/agent-rules/TOOLS_FLOW.md` §1).
    - turn off unused claude.ai skills (widgets, computer-use, chrome, browser, deep-research, google-workspace, morning, import-memory): claude.ai → Settings. Account-wide, like connectors.
-4. The catalog holds tokens: keep it on this machine only. Add `.mcp.json` and `.claude/settings.local.json` to the global git ignore.
+4. The catalog holds tokens: keep it on this machine only. Add `.mcp.json`, `.claude/settings.local.json` and `.claude/next-session.md` to the global git ignore.
 5. Per project, `project_tools.py apply <root> --plugins .. --mcp .. --ui .. --note ..` enables the approved list and writes the MASTER section `## Plugin / MCP` (UI items are recorded only). Rules: CLAUDE.md "Skills" and "Tools per project" (Appendix B).
 6. **Skills:** copy `files/.claude/skills/*` (zip only) to `{HOME}/.claude/skills/`. Remove rows of `skill_routes.json` whose skill does not exist on this machine.
-7. **Check:** in a new session run `/context`: MCP tools, MCP instructions and Skills should be small; then send a prompt that matches one of your `tool` / `ui` rows inside a project: the router must flag it.
+7. **VS Code "continue" hotkey** (if the user works in VS Code): check `ctrl+alt+n` is free. The agent runs `{HOME}/agent-rules/next_session.py` when a round ends (hook `context_budget.py` reminds at ~300 calls): it writes `.claude/next-session.md` and the `ctrl+alt+n` binding in `%APPDATA%/Code/User/keybindings.json`, which opens a new Claude tab prefilled with the full HANDOFF path. On macOS/Linux fix `KEYS` in the script.
+8. **Speed:** register every hook (all are stdlib-only; `hooklib` is found via `sys.path.insert`) with the full path of python.exe plus `-I -S` (skips `site`; ~0.3 s instead of ~2 s on Windows).
+9. **Check:** in a new session run `/context`: MCP tools, MCP instructions and Skills should be small; then send a prompt that matches one of your `tool` / `ui` rows inside a project: the router must flag it.
 
 ## 4. Register the hooks in `{HOME}/.claude/settings.json` (merge, idempotent)
 Run this with the python command (fix `PY` and `H` first):
@@ -106,7 +109,8 @@ want = {
     "Stop": ["memory_checkpoint.py", "docs_freshness.py"],
     "SessionEnd": ["session_end_log.py"],
     "SessionStart": ["memory_lint.py --brief", "project_tools.py hook"],
-    "UserPromptSubmit": ["delegate_reminder.py", "skill_router.py prompt"],
+    "UserPromptSubmit": ["delegate_reminder.py", "skill_router.py prompt", "memory_checkpoint.py prompt"],
+    "PostToolUse": ["context_budget.py"],
 }
 for event, scripts in want.items():
     lst = hooks.setdefault(event, [])
@@ -377,6 +381,38 @@ Do these in the **same turn** as the change. `—` = nothing to do.
 - Risk: a doc that is stale but trusted. Mitigations: the §3 staleness check, the §5 self-check, and the hooks.
 ~~~~
 
+Plugins / MCP / connectors per project (synced plugins, connector env, artifacts deny).
+#### FILE: `{HOME}/agent-rules/TOOLS_FLOW.md`
+
+~~~~text
+# TOOLS_FLOW: plugins, MCP servers and claude.ai connectors per project
+Loaded on demand. `~/.claude/CLAUDE.md` keeps the short rules and a pointer here.
+Cập nhật: 2026-12-18
+
+## 1. Default: everything off machine-wide
+- Local plugins: `enabledPlugins` false in `~/.claude/settings.json`.
+- Plugins synced from the claude.ai account show as `<name>@synced` in `claude plugin list`. Only that name works: `claude plugin disable <name>@synced` (writes `"<name>@synced": false`). The marketplace name (e.g. `@knowledge-work-plugins`) has no effect on them.
+- claude.ai connectors (Figma, Sheets, Claude Docs…): env `ENABLE_CLAUDEAI_MCP_SERVERS=false` in `~/.claude/settings.json`. A project that needs them sets `"true"` in `<repo>/.claude/settings.json` env.
+- Built-in `claude-artifacts` (always fully loaded, ~6k tokens): `permissions.deny: ["mcp__claude-artifacts"]` in `~/.claude/settings.json`. A machine-level deny beats project settings: remove the line to use it again.
+- Measure without opening a session: `MSYS_NO_PATHCONV=1 claude -p "/context"` (Git Bash rewrites a bare `/context` into a path). Tool search stays on without MCP; `ENABLE_TOOL_SEARCH` changed nothing (tested 2026-12-18). Built-in tool cost (~27k on 2.1.352) is fixed by the Claude Code version.
+- MCP servers of the user: catalog `~/.claude/mcp_catalog.json` (holds secrets, this machine only).
+
+## 2. Per project: approved list
+- MASTER README section `## Plugin / MCP`, written only by `python ~/.claude/hooks/project_tools.py apply <root> --plugins .. --mcp .. --ui .. --note ..` (catalog: `project_tools.py catalog`, state: `status <root>`). It writes `<root>/.claude/settings.local.json` and `<root>/.mcp.json` (refuses if `.mcp.json` is not git-ignored). Effective from the next session.
+- The SessionStart hook says what is approved in the current project.
+- No section yet → before the first task propose ONCE (may be "none") with the skills that fit; apply after the user's OK. Section exists → never ask again.
+
+## 3. Mid-project gaps
+- `skill_router` flags requests that match a tool this project has not approved (rows with "tool" in `~/.claude/skill_routes.json`; add trigger words there when the user says a tool was missed).
+- When a request needs something the project lacks (an MCP/plugin from the catalog, or no skill fits): stop before that part and propose in a short block: what is missing, why, the option (enable X / write skill Y + router row / install Z) and its token cost. On OK: apply (say it takes effect next session) or create the skill + router row. Don't propose when existing tools cover the need.
+- UI-only items (claude.ai connectors, claude.ai skills, synced plugins) are in `mcp_catalog.json` "ui_only" with a "how" step; `skill_router` "ui" rows flag them. If the session lacks one, give the user the "how" line; record per project with `apply --ui`.
+- Before saying something can't be done, check `project_tools.py catalog`: if a disabled item covers it, propose enabling it.
+- Never put MCP secrets into READMEs, docs or the setup bundle.
+
+## 4. Why
+Each loaded MCP/plugin/skill costs tokens in every session prefix. Normal MCP tools load only their names (schemas fetched on demand via ToolSearch), skills only one description line; the expensive parts are server instructions, always-loaded built-ins and synced plugins with many servers. Measured 2026-12-18: preload ~50k → ~43k after disabling synced plugins and claude.ai connectors.
+~~~~
+
 Shared helpers for the hooks.
 #### FILE: `{HOME}/.claude/hooks/hooklib.py`
 
@@ -481,14 +517,16 @@ Stop hook: memory save reminder.
 #### FILE: `{HOME}/.claude/hooks/memory_checkpoint.py`
 
 ~~~~text
-"""Stop hook: ask Claude to save memory when a turn likely produced a rule/decision.
+"""Memory checkpoint: get rules/decisions saved DURING the turn, so the final answer stays the last text.
 
-Blocks the stop (at most once per human turn) when either:
-  - the latest human prompt contains rule/decision words (VN + EN), or
-  - EVERY_N human prompts have passed since the last checkpoint.
-Skipped when Claude already wrote to the memory folder this turn.
-Fails open. Stdlib only. Docs: hooks/README.md.
+  memory_checkpoint.py prompt   UserPromptSubmit: if the message looks like a rule/decision (or every EVERY_N
+                                prompts), inject one line: save memory before writing the final answer.
+  memory_checkpoint.py          Stop (safety net): blocks once only if the prompt-time reminder did not run for
+                                this message and nothing was written to the memory folder this turn
+                                (Edit/Write, or a Bash command touching the memory folder).
+Fails open. Stdlib only. Docs: hooks/_docs/memory_checkpoint.py.md
 """
+import hashlib
 import json
 import os
 import re
@@ -499,6 +537,8 @@ import hooklib as hl  # noqa: E402
 
 EVERY_N = 20
 MEMORY_DIR = os.path.normcase(os.path.normpath("{MEMORY_DIR}"))
+# how the memory folder appears in a shell command (case-insensitive): project slug of the home dir, e.g. d--users-me/memory
+MEM_MARK = re.sub(r"[:\\/]", "-", os.path.expanduser("~")).lower() + "/memory"
 
 SIGNAL = re.compile(
     r"|".join([
@@ -510,10 +550,42 @@ SIGNAL = re.compile(
     ]),
     re.I,
 )
+SAVE_RULES = ("one fact per file, <=1.5 KB, update an existing file instead of duplicating, project state goes to "
+              "the project's docs with only a pointer in memory, add/refresh the MEMORY.md index line")
 
 
-def main():
-    data = json.load(sys.stdin)
+def key(text):
+    return hashlib.sha1(" ".join((text or "").split())[:300].encode("utf-8")).hexdigest()
+
+
+def on_prompt(data):
+    st = hl.TurnState("memory-checkpoint", data.get("session_id"))
+    n = st.data.get("prompts", 0) + 1
+    st.data["prompts"] = n
+    prompt = data.get("prompt") or ""
+    periodic = n - st.data.get("last_checkpoint", 0) >= EVERY_N
+    if SIGNAL.search(prompt) or periodic:
+        st.data["last_checkpoint"] = n
+        st.data["prompted_key"] = key(prompt)
+        sys.stdout.reconfigure(encoding="utf-8")
+        why = "periodic checkpoint" if periodic and not SIGNAL.search(prompt) else "this message looks like a rule or decision"
+        print("[memory] %s. While doing the task, BEFORE writing your final answer: if it states a new user rule, "
+              "correction, confirmed approach or project decision not yet in memory, save it (%s). Mention it in "
+              "one short line inside the final answer ('Memory: …'); if nothing new, say nothing about memory."
+              % (why, SAVE_RULES))
+    st.save()
+
+
+def wrote_memory(rows):
+    if any(os.path.normcase(p).startswith(MEMORY_DIR) for p in hl.edited_files(rows)):
+        return True
+    for name, inp in hl.tool_uses(rows):
+        if name in ("Bash", "PowerShell") and MEM_MARK in (inp.get("command") or "").replace("\\", "/").lower():
+            return True
+    return False
+
+
+def on_stop(data):
     path = data.get("transcript_path")
     if not path or not os.path.exists(path):
         return
@@ -523,41 +595,25 @@ def main():
         return
     start = hum[-1]
     turn_key = rows[start].get("uuid", str(start))
-
     st = hl.TurnState("memory-checkpoint", data.get("session_id"))
-    if st.data.get("blocked_turn") == turn_key:
-        return
-    last_cp = st.data.get("last_checkpoint_human_count", 0)
-
-    turn = rows[start + 1:]
-    if any(os.path.normcase(p).startswith(MEMORY_DIR) for p in hl.edited_files(turn)):
-        st.data["last_checkpoint_human_count"] = len(hum)
-        st.save()
-        return
-
     prompt = hl.human_text(rows[start])
-    periodic = len(hum) - last_cp >= EVERY_N
-    if not (SIGNAL.search(prompt) or periodic):
+    if st.data.get("blocked_turn") == turn_key or st.data.get("prompted_key") == key(prompt):
+        return  # already blocked, or the prompt-time reminder handled this message
+    if wrote_memory(rows[start + 1:]) or not SIGNAL.search(prompt):
         return
-
-    st.data.update(blocked_turn=turn_key, last_checkpoint_human_count=len(hum))
+    st.data["blocked_turn"] = turn_key
     st.save()
-    why = "periodic checkpoint (%d prompts)" % EVERY_N if periodic else "the user's last message looks like a rule or decision"
-    reason = (
-        "Memory checkpoint (%s). Check whether this turn%s produced something worth keeping: a user rule, "
-        "a correction, a confirmed approach, or a project decision that is not in memory yet. "
-        "If yes: save it now per the memory rules (one fact per file, <=1.5 KB, update an existing file "
-        "instead of duplicating, project state goes to the project's docs with only a pointer in memory, "
-        "add/refresh the MEMORY.md index line), then end with one short line saying what you saved. "
-        "If nothing is worth saving, end with exactly one short line: 'Memory: không có gì mới cần lưu.'"
-        % (why, " or the recent conversation" if periodic else "")
-    )
+    reason = ("Memory checkpoint (the user's last message looks like a rule or decision). If it holds something "
+              "new worth keeping, save it now (%s). Then end with ONE short block: 'Memory: …' and, on the last "
+              "line, the key result of your answer again in 1-3 lines so the answer stays at the bottom. If nothing "
+              "new: end with only the key result again in 1-3 lines." % SAVE_RULES)
     print(json.dumps({"decision": "block", "reason": reason}))
 
 
 if __name__ == "__main__":
     try:
-        main()
+        payload = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "{}")
+        on_prompt(payload) if (len(sys.argv) > 1 and sys.argv[1] == "prompt") else on_stop(payload)
     except Exception:
         pass
 ~~~~
@@ -744,7 +800,8 @@ def main():
         "File doc = <folder>/_docs/<file>.md (purpose, inputs/outputs, logic, decisions + why, gotchas, Bản đồ "
         "(anchors, large files), Liên quan, Được dùng bởi, 'Cập nhật: YYYY-MM-DD'); folder README = overview + index + "
         "'Liên kết'; HANDOFF = current state of the branch section. If the change does not alter anything a doc says "
-        "(typo, format), say so in one line."
+        "(typo, format), say so in one line. Next time update docs BEFORE writing the final answer. After fixing, "
+        "end with the key result of your answer again in 1-3 lines, so the answer stays at the bottom."
         % "\n  ".join(problems)
     )
     print(json.dumps({"decision": "block", "reason": reason}))
@@ -1132,7 +1189,7 @@ Skill router table (edit for this machine's skills).
     {
       "ui": "design (plugin)",
       "kind": "plugin",
-      "how": "/plugin bật design (knowledge-work-plugins)",
+      "how": "/plugin bật design (@synced, đồng bộ từ claude.ai)",
       "why": "design critique, a11y, design system, handoff, user research",
       "prompt": [
         "design critique",
@@ -1155,7 +1212,7 @@ Skill router table (edit for this machine's skills).
     {
       "ui": "bio-research (plugin)",
       "kind": "plugin",
-      "how": "/plugin bật bio-research (knowledge-work-plugins)",
+      "how": "/plugin bật bio-research (@synced, đồng bộ từ claude.ai)",
       "why": "life-science literature / drug / trial databases",
       "prompt": [
         "pubmed",
@@ -1436,7 +1493,11 @@ def apply(args):
         s.pop("enabledPlugins")
     if mcps:
         s["enabledMcpjsonServers"] = sorted(set(s.get("enabledMcpjsonServers", [])) - set(cat.get("mcp", {})) | set(mcps))
-    elif "enabledMcpjsonServers" in s:
+        # 2.1.352 still shows "Pending approval" with enabledMcpjsonServers alone; .mcp.json holds only approved servers
+        s["enableAllProjectMcpServers"] = True
+    else:
+        s.pop("enableAllProjectMcpServers", None)
+    if not mcps and "enabledMcpjsonServers" in s:
         s["enabledMcpjsonServers"] = [x for x in s["enabledMcpjsonServers"] if x not in cat.get("mcp", {})]
         if not s["enabledMcpjsonServers"]:
             s.pop("enabledMcpjsonServers")
@@ -1536,6 +1597,7 @@ import sys
 
 MEM = "{MEMORY_DIR}"
 INDEX = "MEMORY.md"
+SUBINDEX = "projects-index.md"  # project/domain index, listed in MEMORY.md; exempt from the size limit
 TYPES = {"user", "feedback", "project", "reference"}
 MAX_FILE = 2000          # bytes; target is <=1.5 KB, warn above 2 KB
 MAX_INDEX = 10000        # bytes; MEMORY.md is loaded every session
@@ -1561,6 +1623,11 @@ def main(brief):
     with open(os.path.join(MEM, INDEX), encoding="utf-8") as f:
         index = f.read()
     linked = re.findall(r"\]\(([^)]+\.md)\)", index)
+    # second index (not loaded every session): its links count as listed
+    sub = os.path.join(MEM, SUBINDEX)
+    if os.path.exists(sub) and SUBINDEX in linked:
+        with open(sub, encoding="utf-8") as f:
+            linked += re.findall(r"\]\(([^)]+\.md)\)", f.read())
     names = {}
 
     for fn in files:
@@ -1580,7 +1647,7 @@ def main(brief):
             issues.append(("WARN", fn, "name '%s' != filename" % fm["name"]))
         names[fm.get("name") or fn[:-3]] = fn
         size = len(text.encode("utf-8"))
-        if size > MAX_FILE:
+        if size > MAX_FILE and fn != SUBINDEX:
             issues.append(("WARN", fn, "%d bytes > %d: move details to project docs, keep a pointer" % (size, MAX_FILE)))
         if fn not in linked:
             issues.append(("ERROR", fn, "not listed in MEMORY.md"))
@@ -1634,6 +1701,134 @@ if __name__ == "__main__":
         if not brief:
             raise
         sys.exit(0)
+~~~~
+
+PostToolUse: context budget nudges (long agents/sessions, big outputs, re-reads).
+#### FILE: `{HOME}/.claude/hooks/context_budget.py`
+
+~~~~text
+"""PostToolUse hook: keep context lean. Counts tool calls per subagent / main session and flags output that
+will be re-sent on every later call. Silent unless a rule fires. Docs: hooks/_docs/context_budget.py.md
+
+Why (read_audit.py, 30 days): subagents > 60 calls and main sessions > 400 calls made most of the cost;
+shell outputs > 3k tokens, whole Confluence pages and re-read logs were the biggest single results.
+Thresholds can be lowered for tests with env CTX_SUB_N / CTX_MAIN_N / CTX_BIG_TOK.
+"""
+import json
+import os
+import re
+import sys
+import tempfile
+
+SUB_N = int(os.environ.get("CTX_SUB_N", 60))      # subagent: first wrap-up nudge, then every SUB_STEP
+SUB_STEP = 20
+MAIN_N = int(os.environ.get("CTX_MAIN_N", 300))   # main session: HANDOFF + fresh session nudge, then every MAIN_STEP
+MAIN_STEP = 100
+BIG_TOK = int(os.environ.get("CTX_BIG_TOK", 3000))
+CPT = 3.5  # chars per token, rough
+LOG_RE = re.compile(r"(?i)(\.log|\.out|\.err|[\\/]logs?[\\/])")
+CONF_RE = re.compile(r"(?i)confluence_get_page$")
+
+
+def state_path(key):
+    d = os.path.join(tempfile.gettempdir(), "claude-hooks")
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, "ctx-%s.json" % "".join(c for c in key if c.isalnum() or c == "-"))
+
+
+def load(p):
+    try:
+        with open(p, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {"n": 0, "reads": {}, "pages": {}}
+
+
+def save(p, s):
+    tmp = p + ".%d.tmp" % os.getpid()
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(s, f)
+    os.replace(tmp, p)
+
+
+def out_text(resp):
+    if isinstance(resp, str):
+        return resp
+    if isinstance(resp, dict):
+        parts = [resp.get(k) for k in ("stdout", "stderr", "content", "output", "result", "text")]
+        parts = [p if isinstance(p, str) else json.dumps(p, ensure_ascii=False) for p in parts if p]
+        if parts:
+            return "\n".join(parts)
+    if resp is None:
+        return ""
+    return json.dumps(resp, ensure_ascii=False)
+
+
+def notes_for(d, s):
+    notes = []
+    name = d.get("tool_name") or ""
+    inp = d.get("tool_input") or {}
+    sub = bool(d.get("agent_id"))
+    n = s["n"]
+
+    if sub and n >= SUB_N and (n - SUB_N) % SUB_STEP == 0:
+        notes.append("[context budget] This agent has made %d tool calls (limit ~%d). Finish the current step and "
+                     "report now (conclusions, changed paths, verification, what is left). The parent can continue "
+                     "with a new agent from your report; long agents re-send their whole context on every call." % (n, SUB_N))
+    if not sub and n >= MAIN_N and (n - MAIN_N) % MAIN_STEP == 0:
+        cwd = d.get("cwd") or "."
+        notes.append("[context budget] This session has made %d tool calls. At the next natural break: update "
+                     "HANDOFF.md, then run: python {HOME}/agent-rules/next_session.py \"<full HANDOFF.md "
+                     "path>\" \"<section>\" \"<next step>\" --cwd \"%s\" (points Ctrl+Alt+N at it). End the reply "
+                     "with: a fresh session is cheaper from here; press Ctrl+Alt+N, then Enter." % (n, cwd))
+
+    tok = len(out_text(d.get("tool_response"))) / CPT
+    if name in ("Bash", "PowerShell") and tok > BIG_TOK:
+        notes.append("[context budget] That shell output was ~%dk tokens and is re-sent on every later call. "
+                     "Next time write long output to a file and grep / head / tail it." % round(tok / 1000))
+
+    if name == "Read":
+        fp = (inp.get("file_path") or "").replace("\\", "/").lower()
+        c = s["reads"][fp] = s["reads"].get(fp, 0) + 1
+        if LOG_RE.search(fp) and c >= 2:
+            notes.append("[context budget] Read the log %s %d times. For a running job use tail -n / grep on the "
+                         "log (only new or matching lines), not Read." % (os.path.basename(fp), c))
+        elif c == 3:
+            notes.append("[context budget] Read %s 3 times in this context. Reuse what you already read, or read "
+                         "only the lines you need (offset/limit, Bản đồ)." % os.path.basename(fp))
+
+    if CONF_RE.search(name):
+        page = str(inp.get("page_id") or inp.get("title") or "")
+        c = s["pages"][page] = s["pages"].get(page, 0) + 1
+        if c >= 2:
+            notes.append("[context budget] Confluence page %s fetched %d times. Save it once to docs/research/ "
+                         "and read the file (or grep it) instead." % (page, c))
+        elif tok > BIG_TOK:
+            notes.append("[context budget] Confluence page ~%dk tokens. If you will need it again, save it to "
+                         "docs/research/<page>.md now; fetch with include_metadata: false." % round(tok / 1000))
+    return notes
+
+
+def main():
+    d = json.load(sys.stdin)
+    key = d.get("agent_id") or d.get("session_id") or "nosession"
+    p = state_path(key)
+    s = load(p)
+    s["n"] = s.get("n", 0) + 1
+    s.setdefault("reads", {})
+    s.setdefault("pages", {})
+    notes = notes_for(d, s)
+    save(p, s)
+    if notes:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse",
+                                                 "additionalContext": "\n".join(notes)}}))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        pass  # never block a tool call over a budget hint
 ~~~~
 
 UserPromptSubmit: delegation reminder on prompt 1 and every 10th.
@@ -1878,6 +2073,246 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+~~~~
+
+Continue-in-new-session helper: next-session.md + Ctrl+Alt+N prompt with the full HANDOFF path.
+#### FILE: `{HOME}/agent-rules/next_session.py`
+
+~~~~text
+"""Prepare the "continue in a new session" hand-off: point Ctrl+Alt+N at the right HANDOFF.
+
+Usage: python next_session.py "<full HANDOFF.md path>" ["<section>" "<next step>"] [--cwd <project dir>] [--title <name>]
+The prompt is "[<session title>] tiếp tục từ <path>"; section and next step go to next-session.md.
+Writes <cwd>/.claude/next-session.md and rewrites the VS Code Ctrl+Alt+N binding so the new Claude tab opens
+with the full HANDOFF path in its prompt. Docs: _docs/next_session.py.md
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import urllib.parse
+
+KEYS = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~/.config")), "Code", "User", "keybindings.json")
+KEY = "ctrl+alt+n"
+MARK = "next-session"  # comment tag on the binding line set
+
+
+def load_bindings(path):
+    if not os.path.exists(path):
+        return []
+    text = open(path, encoding="utf-8").read()
+    text = re.sub(r"(?m)^\s*//.*$", "", text)          # keybindings.json allows // comments
+    text = re.sub(r",(\s*[\]}])", r"\1", text)          # and trailing commas
+    return json.loads(text) if text.strip() else []
+
+
+def current_title(cwd):
+    """Title of the newest session log for cwd: custom title (renamed by the user) wins over the AI title."""
+    d = os.path.join(os.path.expanduser("~"), ".claude", "projects", re.sub(r"[^A-Za-z0-9]", "-", os.path.abspath(cwd)))
+    sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")  # set by Claude Code for its shells: exact session
+    newest = os.path.join(d, sid + ".jsonl") if sid else ""
+    if not os.path.exists(newest):
+        try:  # fallback (run by hand): newest log, may pick a parallel session in the same folder
+            logs = [os.path.join(d, f) for f in os.listdir(d) if f.endswith(".jsonl")]
+            newest = max(logs, key=os.path.getmtime)
+        except (OSError, ValueError):
+            return ""
+    custom = ai = ""
+    with open(newest, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if '"custom-title"' in line or '"ai-title"' in line:
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                custom = r.get("customTitle") or custom
+                ai = r.get("aiTitle") or ai
+    return (custom or ai).strip()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("handoff")
+    ap.add_argument("section", nargs="?", default="")    # recorded in next-session.md only
+    ap.add_argument("next_step", nargs="?", default="")
+    ap.add_argument("--cwd", default=os.getcwd())
+    ap.add_argument("--title", default=None, help="session name; default = title of the current session")
+    a = ap.parse_args()
+    handoff = os.path.normpath(a.handoff)
+    if not os.path.exists(handoff):
+        raise SystemExit("HANDOFF not found: %s" % handoff)
+    title = current_title(a.cwd) if a.title is None else a.title.strip()
+    if title and a.title is None:  # user 2026-12-18: number follow-up sessions, "X" -> "X #2" -> "X #3"
+        m = re.match(r"^(.*?)\s*#(\d+)$", title)
+        title = "%s #%d" % (m.group(1), int(m.group(2)) + 1) if m else title + " #2"
+    # user 2026-12-18: path alone is enough; the leading [title] makes the new tab's AI title match the old one
+    prompt = ("[%s] " % title if title else "") + "tiếp tục từ %s" % handoff
+
+    nd = os.path.join(a.cwd, ".claude")
+    os.makedirs(nd, exist_ok=True)
+    with open(os.path.join(nd, "next-session.md"), "w", encoding="utf-8") as f:
+        f.write("# Phiên tiếp theo\n- HANDOFF: %s, mục \"%s\"\n- Bước tiếp: %s\n- Ghi lúc: %s\n"
+                % (handoff, a.section, a.next_step.strip(), dt.datetime.now().strftime("%Y-%m-%d %H:%M")))
+
+    binds = [b for b in load_bindings(KEYS) if b.get("key") != KEY]
+    binds.append({"key": KEY, "command": "vscode.open",
+                  "args": "vscode://anthropic.claude-code/open?prompt=" + urllib.parse.quote(prompt, safe="")})
+    os.makedirs(os.path.dirname(KEYS), exist_ok=True)
+    tmp = KEYS + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("// Ctrl+Alt+N (%s): new Claude tab continuing from the last HANDOFF; written by agent-rules/next_session.py\n" % MARK)
+        f.write(json.dumps(binds, ensure_ascii=False, indent=2) + "\n")
+    os.replace(tmp, KEYS)
+    out = "Ctrl+Alt+N prompt: " + prompt + "\n"
+    try:
+        os.sys.stdout.buffer.write(out.encode("utf-8"))  # console may be cp1252
+    except AttributeError:
+        print(out, end="")
+
+
+if __name__ == "__main__":
+    main()
+~~~~
+
+Measure real token use from local session logs.
+#### FILE: `{HOME}/agent-rules/read_audit.py`
+
+~~~~text
+"""Audit how much context Claude Code sessions spend on tool output (reads, shell output, agents).
+
+Usage: python read_audit.py [--days 30] [--top 15] [--root ~/.claude/projects]
+Reads only local session logs (*.jsonl, incl. subagent logs). Docs: _docs/read_audit.py.md
+"""
+import argparse
+import collections
+import glob
+import json
+import os
+import time
+
+CPT = 3.5  # chars per token, rough for mixed code / Vietnamese
+
+
+def text_of(content):
+    if isinstance(content, str):
+        return content
+    out = []
+    for c in content or []:
+        if isinstance(c, dict) and c.get("type") == "text":
+            out.append(c.get("text", ""))
+    return "\n".join(out)
+
+
+def audit_file(path):
+    """One transcript -> dict of facts. A tool result stays in context for every later API call,
+    so its real cost ~ size * (1.25 write + 0.1 * later calls)."""
+    uses, results, calls, seen = {}, [], [], set()
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            t = d.get("type")
+            msg = d.get("message") or {}
+            if t == "assistant":
+                mid = msg.get("id")
+                u = msg.get("usage") or {}
+                if mid and mid not in seen and u:
+                    seen.add(mid)
+                    calls.append(u.get("input_tokens", 0) + 1.25 * u.get("cache_creation_input_tokens", 0)
+                                 + 0.1 * u.get("cache_read_input_tokens", 0))
+                for c in msg.get("content") or []:
+                    if isinstance(c, dict) and c.get("type") == "tool_use":
+                        uses[c["id"]] = (c.get("name"), c.get("input") or {})
+            elif t == "user" and isinstance(msg.get("content"), list):
+                for c in msg["content"]:
+                    if isinstance(c, dict) and c.get("type") == "tool_result":
+                        name, inp = uses.get(c.get("tool_use_id"), ("?", {}))
+                        txt = text_of(c.get("content"))
+                        results.append((len(calls), name, inp, len(txt) / CPT, txt.count("\n") + 1))
+    n = len(calls)
+    rows = []
+    for at, name, inp, tok, lines in results:
+        later = max(n - at, 0)
+        rows.append({"name": name, "inp": inp, "tok": tok, "lines": lines, "later": later,
+                     "cost": tok * (1.25 + 0.1 * later)})
+    return {"path": path, "calls": n, "billed": sum(calls), "rows": rows}
+
+
+def short(inp, name):
+    if name == "Read":
+        s = inp.get("file_path", "")
+        if inp.get("offset") or inp.get("limit"):
+            s += " [%s+%s]" % (inp.get("offset", ""), inp.get("limit", ""))
+        return s
+    if name in ("Bash", "PowerShell"):
+        return (inp.get("command") or "").replace("\n", " ")[:90]
+    if name in ("Grep", "Glob"):
+        return "%s @ %s" % (inp.get("pattern"), inp.get("path", "."))
+    if name == "Agent":
+        return "%s/%s: %s" % (inp.get("subagent_type", ""), inp.get("model", ""), inp.get("description", ""))
+    return json.dumps(inp, ensure_ascii=False)[:90]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--days", type=float, default=30)
+    ap.add_argument("--top", type=int, default=15)
+    ap.add_argument("--root", default=os.path.expanduser("~/.claude/projects"))
+    a = ap.parse_args()
+    cut = time.time() - a.days * 86400
+    files = [p for p in glob.glob(os.path.join(a.root, "**", "*.jsonl"), recursive=True) if os.path.getmtime(p) >= cut]
+    sessions = [audit_file(p) for p in files]
+    sessions = [s for s in sessions if s["calls"]]
+    allrows = [dict(r, path=s["path"]) for s in sessions for r in s["rows"]]
+    billed = sum(s["billed"] for s in sessions)
+    tool_cost = sum(r["cost"] for r in allrows)
+    sub = [s for s in sessions if os.sep + "subagents" + os.sep in s["path"] or "/subagents/" in s["path"]]
+    print("Logs: %d (%d subagent) in last %g days, API calls %d" % (len(sessions), len(sub), a.days, sum(s["calls"] for s in sessions)))
+    print("Input billed (cache-weighted): %.1fM tok; tool output carried: %.1fM tok (%.0f%%)"
+          % (billed / 1e6, tool_cost / 1e6, 100 * tool_cost / max(billed, 1)))
+    print("Subagent logs billed: %.1fM tok (%.0f%%)\n" % (sum(s["billed"] for s in sub) / 1e6,
+                                                          100 * sum(s["billed"] for s in sub) / max(billed, 1)))
+
+    by = collections.defaultdict(lambda: [0, 0.0, 0.0])
+    for r in allrows:
+        b = by[r["name"]]
+        b[0] += 1; b[1] += r["tok"]; b[2] += r["cost"]
+    print("By tool: calls | output tok | carried cost tok")
+    for k, (n, t, c) in sorted(by.items(), key=lambda kv: -kv[1][2])[:12]:
+        print("  %-22s %6d %10.0f %12.0f" % (k, n, t, c))
+
+    print("\nTop %d results by carried cost (tok out, later calls, cost):" % a.top)
+    for r in sorted(allrows, key=lambda r: -r["cost"])[:a.top]:
+        print("  %6.0f x%-4d %9.0f  %-10s %s" % (r["tok"], r["later"], r["cost"], r["name"], short(r["inp"], r["name"])[:110]))
+
+    reads = [r for r in allrows if r["name"] == "Read"]
+    whole_big = [r for r in reads if not (r["inp"].get("offset") or r["inp"].get("limit")) and r["lines"] > 300]
+    print("\nRead: %d calls; whole reads of files > 300 lines: %d (%.0f tok out, %.0f carried)"
+          % (len(reads), len(whole_big), sum(r["tok"] for r in whole_big), sum(r["cost"] for r in whole_big)))
+    rere = collections.Counter()
+    rere_cost = collections.Counter()
+    for s in sessions:
+        cnt = collections.Counter(r["inp"].get("file_path") for r in s["rows"] if r["name"] == "Read")
+        for fp, n in cnt.items():
+            if n >= 3:
+                rere[(os.path.basename(s["path"]), fp)] = n
+                rere_cost[(os.path.basename(s["path"]), fp)] = sum(r["cost"] for r in s["rows"]
+                                                                   if r["name"] == "Read" and r["inp"].get("file_path") == fp)
+    print("Same file read >= 3 times in one log: %d cases, %.0f carried" % (len(rere), sum(rere_cost.values())))
+    for k, n in rere.most_common(8):
+        print("  %2dx %s" % (n, k[1]))
+    big_sh = [r for r in allrows if r["name"] in ("Bash", "PowerShell") and r["tok"] > 3000]
+    print("\nShell outputs > 3k tok: %d (%.0f tok out, %.0f carried)"
+          % (len(big_sh), sum(r["tok"] for r in big_sh), sum(r["cost"] for r in big_sh)))
+    ag = [r for r in allrows if r["name"] == "Agent"]
+    print("Agent calls: %d; models: %s" % (len(ag), dict(collections.Counter(r["inp"].get("model", "none") for r in ag))))
+
+
+if __name__ == "__main__":
+    main()
 ~~~~
 
 Read set + --check for any agent (imports docs_freshness from ~/.claude/hooks).
@@ -2171,7 +2606,7 @@ Hook của Claude Code (đăng ký trong `~/.claude/settings.json`) và công c�
 | File | Sự kiện | Mục đích (một dòng) | Doc |
 |---|---|---|---|
 | hooklib.py | — | Hàm dùng chung: đọc transcript, file đã sửa, gốc dự án, state theo lượt | _docs/hooklib.py.md |
-| memory_checkpoint.py | Stop | Nhắc lưu memory khi có quy tắc/quyết định, và mỗi 20 prompt | _docs/memory_checkpoint.py.md |
+| memory_checkpoint.py | UserPromptSubmit `prompt` + Stop (lưới an toàn) | Nhắc lưu memory ngay khi nhận tin có quy tắc/quyết định (và mỗi 20 prompt), để câu trả lời vẫn nằm cuối | _docs/memory_checkpoint.py.md |
 | docs_freshness.py | Stop | Kiểm tra `_docs/<file>.md`, mục lục README, doc mồ côi, HANDOFF | _docs/docs_freshness.py.md |
 | session_end_log.py | SessionEnd | Ghi mục bàn giao máy móc vào HANDOFF.md | _docs/session_end_log.py.md |
 | memory_lint.py | SessionStart (`--brief`) | Kiểm tra thư mục memory | _docs/memory_lint.py.md |
@@ -2179,6 +2614,7 @@ Hook của Claude Code (đăng ký trong `~/.claude/settings.json`) và công c�
 | project_tools.py | SessionStart + lệnh tay | Plugin/MCP theo dự án: báo đã duyệt gì, hoặc nhắc đề xuất một lần; `apply` ghi MASTER + cấu hình dự án | _docs/project_tools.py.md |
 | skill_router.py | UserPromptSubmit + PostToolUse Edit/Write | Gợi ý đúng skill theo bảng `../skill_routes.json`; nhắc đề xuất MCP/plugin/connector khi dự án chưa bật; mỗi mục tối đa 1 lần/phiên | _docs/skill_router.py.md |
 | delegate_reminder.py | UserPromptSubmit | Nhắc quy tắc giao việc, prompt đầu rồi mỗi 10 prompt | _docs/delegate_reminder.py.md |
+| context_budget.py | PostToolUse (mọi công cụ) | Nhắc giữ ngữ cảnh gọn: agent con ~60 lượt thì báo cáo, phiên chính ~300 lượt thì HANDOFF + phiên mới; cảnh báo lệnh shell ra > 3k token, đọc lại log/file, trang Confluence đọc nguyên hoặc đọc lại | _docs/context_budget.py.md |
 | bg_wait_guard.py | Stop | Không cho hứa "sẽ báo khi xong" khi việc nền chưa xong | — (có từ trước, chưa mô tả) |
 | wait_bg.py | — | Chờ việc nền ở tiền cảnh | — (có từ trước, chưa mô tả) |
 
@@ -2212,15 +2648,18 @@ File doc.
 
 ~~~~text
 # memory_checkpoint.py
-- **Mục đích:** Stop hook, giảm việc quên lưu memory.
-- **Khi nào chặn (tối đa 1 lần mỗi lượt người dùng):**
-  - Prompt cuối khớp regex `SIGNAL` về quy tắc/quyết định. VN: "từ giờ", "luôn", "không bao giờ", "đừng", "nhớ", "quy tắc", "chốt", "đồng ý", "bỏ quy tắc"…; EN: always, never, from now on, remember…
-  - Hoặc đã qua `EVERY_N = 20` prompt kể từ lần checkpoint trước.
-- **Bỏ qua:** lượt đó đã ghi vào thư mục memory.
-- **Kết quả:** block, yêu cầu Claude tự xét có gì cần lưu. Nếu không có thì trả lời đúng 1 dòng "Memory: không có gì mới cần lưu." (không được để trống, vì Claude Code bắt mỗi lượt phải có câu trả lời hiển thị).
-- **Lưu ý:** mỗi lần chặn tốn thêm 1 lượt model. Regex còn bắt nhầm (ví dụ câu hỏi có chữ "từ giờ"). Hẹp lại `SIGNAL` nếu bị nhắc thừa nhiều.
-- **Liên quan:** hooklib.py, memory_lint.py.
-- Cập nhật: 2026-12-17
+- **Mục đích:** giảm việc quên lưu memory, mà câu trả lời chính vẫn nằm cuối cùng.
+- **Hai chế độ:**
+  - `memory_checkpoint.py prompt` (UserPromptSubmit): tin nhắn khớp regex `SIGNAL` (VN: "từ giờ", "luôn", "không bao giờ", "đừng", "nhớ", "quy tắc", "chốt", "đồng ý", "bỏ quy tắc"…; EN: always, never, from now on, remember…) hoặc đủ `EVERY_N = 20` prompt → chèn một dòng "[memory] … lưu TRƯỚC khi viết câu trả lời cuối". Ghi `prompted_key` (sha1 của 300 ký tự đầu tin nhắn) vào state.
+  - không tham số (Stop, lưới an toàn): chỉ chặn khi tin nhắn khớp `SIGNAL`, chế độ prompt **chưa** nhắc cho đúng tin nhắn này (`prompted_key` khác), và lượt đó chưa ghi gì vào thư mục memory (Edit/Write, hoặc lệnh Bash/PowerShell có `<slug home>/memory`, slug = đường dẫn home đổi `:/` thành `-`, chữ thường, vd `d--users-me/memory`). Lời chặn bảo kết thúc bằng kết quả chính lặp lại 1–3 dòng.
+- **Quyết định + lý do:**
+  - 2026-12-18 anh phàn nàn: hook Stop chạy sau câu trả lời nên đoạn lưu memory / sửa doc chen vào cuối, phải kéo lên xem câu trả lời. Chuyển nhắc sang lúc nhận tin (lưu trong lúc làm), Stop chỉ còn là lưới an toàn; quy tắc "Reply order" trong CLAUDE.md.
+  - Trước đây hook không thấy memory ghi bằng Bash → nhắc thừa; nay bắt cả lệnh shell.
+- **Lưu ý:** regex còn bắt nhầm câu hỏi có chữ "luôn", "đồng ý"…: chế độ prompt chỉ chèn một dòng nên rẻ; chỉ lưu khi thật có điều mới. Đọc stdin/in ra bằng UTF-8.
+- **Đã thử 2026-12-18:** tin "từ giờ luôn trả lời ngắn" → chèn dòng nhắc; "chạy lại model staging" → im lặng.
+- **Liên quan:** hooklib.py (`TurnState`, `edited_files`, `tool_uses`), memory_lint.py, `~/.claude/CLAUDE.md` mục Memory + "Reply order".
+- **Được dùng bởi:** `~/.claude/settings.json` (UserPromptSubmit `prompt`, Stop).
+- Cập nhật: 2026-12-18
 ~~~~
 
 File doc.
@@ -2250,7 +2689,7 @@ File doc.
   - Sửa bằng shell: chạy `python {HOME}/agent-rules/readdoc.py --check` trong repo để bắt theo `git status`.
 - **Liên quan:** hooklib.py, `{HOME}/agent-rules/DOCS_FLOW.md` §5–6.
 - **Được dùng bởi:** `{HOME}/agent-rules/readdoc.py` (`--check` import `check_files`).
-- Cập nhật: 2026-12-17 (check_files tách riêng; nới nhắc HANDOFF)
+- Cập nhật: 2026-12-18 (lời chặn: sửa doc TRƯỚC câu trả lời cuối; nếu đã chặn thì kết thúc bằng kết quả chính 1–3 dòng)
 ~~~~
 
 File doc.
@@ -2282,16 +2721,16 @@ File doc.
 - **ERROR:**
   - thiếu frontmatter / `name` / `description` / `type`;
   - type sai;
-  - file không có trong MEMORY.md;
+  - file không có trong MEMORY.md hay mục lục phụ `projects-index.md` (mục lục phụ phải được MEMORY.md trỏ tới);
   - MEMORY.md trỏ tới file không tồn tại.
 - **WARN:**
-  - file > 2000 byte;
+  - file > 2000 byte (trừ `projects-index.md`);
   - `name` khác tên file;
   - feedback/project thiếu `**Why:**`;
   - MEMORY.md > 10 KB hoặc có dòng > 220 ký tự.
 - **INFO:** không đổi quá 90 ngày; `[[link]]` chưa có memory.
 - **Liên quan:** memory_checkpoint.py.
-- Cập nhật: 2026-12-17
+- Cập nhật: 2026-12-18
 ~~~~
 
 File doc.
@@ -2332,7 +2771,7 @@ File doc.
   - `hook` (SessionStart, đọc `cwd`): chưa có mục → nhắc agent đề xuất một lần kèm danh sách có thể bật; có mục → một dòng "Approved here: …" + tên trong kho.
   - `catalog`: liệt kê kho (không in bí mật). `status [<dir>]`: mục đã duyệt + những gì đang áp dụng.
   - `apply <dir> --plugins a,b --mcp x,y --ui a,b --note ".."`: ghi đúng danh sách đó (thay hẳn, không cộng dồn) vào:
-    - `<root>/.claude/settings.local.json`: `enabledPlugins` (true cho plugin chọn; bỏ key để quay về tắt toàn máy), `enabledMcpjsonServers`;
+    - `<root>/.claude/settings.local.json`: `enabledPlugins` (true cho plugin chọn; bỏ key để quay về tắt toàn máy), `enabledMcpjsonServers` + `enableAllProjectMcpServers: true` khi có MCP (bỏ khi không còn MCP);
     - `<root>/.mcp.json`: cấu hình máy chủ lấy từ kho;
     - MASTER: thay mục `## Plugin / MCP` (hoặc chèn trước dòng `Cập nhật:`; MASTER chưa có thì tạo).
 - **Kho:** `{HOME}/.claude/mcp_catalog.json` (`plugins`, `mcp` có `config` chứa token, `ui_only` = connector/skill/plugin bật trên giao diện + bước bật). Chỉ nằm trên máy.
@@ -2340,6 +2779,7 @@ File doc.
   - 2026-12-17 anh duyệt: tắt hết để bớt token nạp sẵn mỗi phiên; đề xuất một lần mỗi dự án, ghi vào MASTER để không hỏi lại; giữa chừng thiếu công cụ thì đề xuất thêm.
   - Token MCP ghi thẳng trong cấu hình gốc, nên `.mcp.json` phải bị git bỏ qua: `apply` từ chối nếu file được git theo dõi hoặc `git check-ignore` không bỏ qua. `.mcp.json` và `.claude/settings.local.json` đã vào `~/.config/git/ignore`.
   - Phiên bản Claude Code 2.1.319 không có `projects` trong `~/.claude.json` và `claude mcp` không chạy được trong phiên, nên dùng `.mcp.json` dự án + `enabledMcpjsonServers` (không hỏi duyệt máy chủ).
+  - 2026-12-18 (bản 2.1.352): MCP dự án vẫn `pending` (cả `claude -p`) dù có `enabledMcpjsonServers` + `enableAllProjectMcpServers` (anh OK ghi cờ này). Lý do thật: thư mục chưa được tin cậy, `~/.claude.json` không có mục `projects` cho repo (`hasTrustDialogAccepted`). Cần mở `claude` tương tác trong repo và bấm tin cậy 1 lần; em không tự ghi cờ tin cậy.
   - `/context` phiên mới 2026-12-17: biến `ENABLE_CLAUDEAI_MCP_SERVERS` và `enabledPlugins` = false **không** tắt được connector claude.ai và plugin đồng bộ. Các thứ đó thành mục "ui_only" trong kho (kèm bước bật `how`); `--ui` chỉ ghi vào MASTER để anh tự bật trên giao diện.
 - **Lưu ý:** thay đổi có hiệu lực từ phiên sau. Plugin đồng bộ từ claude.ai (figma, design, bio-research) tắt bằng `enabledPlugins` = false: cần xác nhận ở phiên mới; nếu vẫn hiện thì tắt trong `/plugin` hoặc trên claude.ai.
 - **Liên quan:** hooklib.py (`project_root`), `../mcp_catalog.json`, `../settings.json` (tắt toàn máy), `{HOME}/agent-rules/DOCS_FLOW.md` §2 (MASTER).
@@ -2358,6 +2798,29 @@ File doc.
 - **Lưu ý:** lỗi bất kỳ → vẫn in lời nhắc (thà nhắc thừa còn hơn mất).
 - **Liên quan:** `~/.claude/CLAUDE.md` mục "Agent delegation"; `agent_model_guard.py` (chặn Agent thiếu model / dùng fable).
 - Cập nhật: 2026-12-17
+~~~~
+
+File doc.
+#### FILE: `{HOME}/.claude/hooks/_docs/context_budget.py.md`
+
+~~~~text
+# context_budget.py
+- Mục đích: hook PostToolUse (mọi công cụ) giữ ngữ cảnh gọn. Im lặng, chỉ thêm một dòng `additionalContext` khi một luật chạm ngưỡng. Lỗi gì cũng bỏ qua, không bao giờ chặn công cụ.
+- Vì sao: `agent-rules/read_audit.py` (30 ngày, 2026-12-18): agent con > 60 lượt và phiên chính > 400 lượt chiếm phần lớn chi phí; kết quả lẻ tốn nhất là lệnh shell ra > 3k token, trang Confluence đọc nguyên và log đọc lại nhiều lần.
+- Luật:
+  - Agent con (payload có `agent_id`): lượt 60 rồi mỗi 20 lượt → "xong bước này thì báo cáo ngay".
+  - Phiên chính (không có `agent_id`): lượt 300 rồi mỗi 100 → "cập nhật HANDOFF, chạy `agent-rules/next_session.py "<HANDOFF đầy đủ>" "<mục>" "<bước tiếp>" --cwd <cwd>` (ghi next-session.md + đặt câu điền sẵn của Ctrl+Alt+N), kết thúc câu trả lời bằng: nhấn Ctrl+Alt+N rồi Enter".
+  - Ctrl+Alt+N = `%APPDATA%/Code/User/keybindings.json`: lệnh `vscode.open` với `vscode://anthropic.claude-code/open?prompt=<câu chứa đường dẫn HANDOFF đầy đủ, do next_session.py ghi>` → tab Claude mới trong thư mục đang mở, câu lệnh điền sẵn, không qua trình duyệt. (Khung chat chỉ cho bấm link http/https/file, nên không dùng link `vscode://` trong câu trả lời được; link qua vscode.dev thì phải qua trình duyệt và gửi đường dẫn ra ngoài.) `.claude/next-session.md` có trong git ignore toàn máy.
+  - Bash/PowerShell ra > 3k token (ký tự / 3,5) → "lần sau ghi ra file rồi grep/head/tail".
+  - Read: file log (`.log/.out/.err`, thư mục `log(s)`) đọc lần 2 trở đi → dùng tail/grep; file khác đọc lần thứ 3 → dùng lại hoặc đọc theo đoạn.
+  - `*confluence_get_page`: lần đầu > 3k token → lưu vào `docs/research/`, gọi với `include_metadata: false`; cùng trang lần 2 trở đi → đọc file đã lưu.
+- Trạng thái: `%TEMP%/claude-hooks/ctx-<agent_id hoặc session_id>.json` (`n`, `reads`, `pages`); ghi qua file tạm + `os.replace`.
+- Tốc độ: chạy sau MỌI lần gọi công cụ nên đăng ký bằng `{HOME}/AppData/Local/Programs/Python/Python310/python.exe -I -S …` (~0,28 s). `python …` qua PATH mất ~2 s do nạp `site` (đo 2026-12-18). Hook chỉ dùng thư viện chuẩn nên `-S` an toàn.
+- Thử: env `CTX_SUB_N`, `CTX_MAIN_N`, `CTX_BIG_TOK` hạ ngưỡng. Đã thử 2026-12-18: 12 ca giả lập đạt; chạy thật `claude -p` với `CTX_SUB_N=2` → agent con haiku nhận lời nhắc và dừng sau 2 lệnh.
+- Bản đồ: `state_path` · `load`/`save` · `out_text` (lấy chữ từ tool_response: stdout/stderr/content…) · `notes_for` (các luật) · `main`.
+- Liên quan: payload hook của Claude Code (`agent_id`, `agent_type` chỉ có trong agent con; `tool_response` của shell là dict `stdout/stderr`). Quy tắc tương ứng trong `~/.claude/CLAUDE.md` (Agent delegation: dòng "Context hygiene").
+- Được dùng bởi: `~/.claude/settings.json` hooks.PostToolUse (không matcher); bộ cài `agent-rules/build_setup_bundle.py` + `setup_header.md` §6.
+- Cập nhật: 2026-12-18
 ~~~~
 
 Antigravity / agy global rules (only if Antigravity is installed).
@@ -2390,6 +2853,7 @@ The user works with several coding agents (Antigravity, Claude Code, others) on 
    - Shortcut: `python {HOME}/agent-rules/readdoc.py <files you will touch>` prints exactly the read set (HANDOFF branch section + file docs + stale flags).
    - **Cross-repo links:** in a file doc's "Liên quan" write `<repo>:<path> — qua: <contract>` (table/columns, DAG id, gate, endpoint, variable). Write them on BOTH sides, and summarise in the folder README ("Ngoài repo") and the MASTER ("Liên kết ngoài repo"). Before changing a contract, read the other side's doc.
 3. **Update in the same turn as the change**, never "later". Follow the DOCS_FLOW §4 table for the scenario.
+   - Do these updates BEFORE writing your final answer, so the answer is the last thing the user reads (one short line may list what was updated).
    - Trivial edits (typo, format) need no doc change.
    - Update `HANDOFF.md` when the project state changes (step done, decision, next step, long run finished). The user closes sessions at any moment.
    - Leave alone the auto section `## Nhật ký tự động khi đóng phiên` at the end of `HANDOFF.md`.
@@ -2402,8 +2866,9 @@ The user works with several coding agents (Antigravity, Claude Code, others) on 
    - folder indexes match the files that exist;
    - no orphan docs are left, and both sides of every cross-repo link you touched are updated;
    - HANDOFF matches reality.
+6. **Context hygiene** (every tool result is re-sent on every later call): shell output likely > ~100 lines → write it to a file, then grep/head/tail; a running job's log → `tail -n`/grep, never read it whole again; a Confluence page → fetch once, save to `docs/research/<page>.md`, then read/grep the file. Don't re-read a file you already have; read only the lines you need.
 
-Cập nhật: 2026-12-17
+Cập nhật: 2026-12-18
 ~~~~
 
 ## Appendix B: sections to append to `{HOME}/.claude/CLAUDE.md`
@@ -2412,31 +2877,24 @@ Cập nhật: 2026-12-17
 
 ~~~~text
 ## Docs beside files (all repos, incl. company repos) — full flow: `{HOME}/agent-rules/DOCS_FLOW.md`
-- Code keeps only short "why" comments. Every code file has its own doc `<folder>/_docs/<full file name>.md` (e.g. `_docs/curated.sql.md`); exempt: generated/data/lock/`__init__.py`/short config (index line only). Every folder with code has a `README.md` = overview + file index + "Liên kết" (how files connect). Repo root `README.md` = MASTER (folder map, how to run, conventions). `HANDOFF.md` at root = current state, one `## Nhánh: <branch>` section per branch. If a README is tracked by the team, the agent README goes to `<folder>/_docs/README.md`.
-- Read flow: HANDOFF section of the current branch → (MASTER only if new to the repo / cross-folder) → `_docs/<file>.md` of each touched file (Bản đồ, Liên quan, Được dùng bởi) → folder README only for add/delete/rename or multi-file work; all opened by path (git-ignored). If the file changed after the doc's `Cập nhật`, fix the doc first. Shortcut: `python {HOME}/agent-rules/readdoc.py <files>` prints exactly this read set; `--check` checks docs after shell edits.
-- Docs find, raw decides (DOCS_FLOW §3b): never change code from the doc alone; read raw what you change + what it uses (whole file if ≤ ~300 lines, else the Bản đồ block); code beats doc; logic answers/reviews and spec conclusions cite the raw code/text; before changing a contract read the raw usages listed in "Được dùng bởi".
-- Cross-repo links: in a file doc's "Liên quan" write `<repo>:<path> — qua: <contract>` (table/columns, DAG id, gate, endpoint, variable), on BOTH sides; summarise in folder README "Ngoài repo" and MASTER "Liên kết ngoài repo". Changing a contract → update the other side's docs and its HANDOFF if work is needed there (DOCS_FLOW §4 rows 22-24).
-- Update docs in the SAME turn as the change; for new/delete/rename/move/split/merge/branch/config cases follow the DOCS_FLOW §4 table. End-of-turn self-check = DOCS_FLOW §5.
-- `README.md`, `HANDOFF.md`, `_docs/` are globally git-ignored (`~/.config/git/ignore`); never write agent notes into a tracked team README. Every agent brief names the docs to read and update. Hooks: Stop `docs_freshness.py`, SessionEnd `session_end_log.py`. Keep `~/.gemini/GEMINI.md` in sync when these rules change, then rerun `python {HOME}/agent-rules/build_setup_bundle.py` (setup bundle for other machines).
-- User closes sessions anytime: update HANDOFF.md whenever project state changes, never wait for "end of session".
+- Every code file has `<folder>/_docs/<full file name>.md` (exempt: generated/data/lock/`__init__.py`/short config); every code folder a `README.md` (overview, file index, "Liên kết"); repo root `README.md` = MASTER; root `HANDOFF.md` = current state, one `## Nhánh: <branch>` per branch. Team-tracked README → agent README at `<folder>/_docs/README.md`. README/HANDOFF/_docs are globally git-ignored; never write agent notes into a tracked team README. Code keeps only short "why" comments.
+- Read: `python {HOME}/agent-rules/readdoc.py <files>` (HANDOFF branch section + file docs, DOCS_FLOW §3); a doc older than its file → fix the doc first.
+- Docs find, raw decides (§3b): never change code from the doc alone; read raw what you change + what it uses (whole file if ≤ ~300 lines, else the Bản đồ block); code beats doc; logic answers/reviews cite raw code/text; before changing a contract read the raw usages in "Được dùng bởi". Cross-repo links `<repo>:<path> — qua: <contract>` on BOTH sides (§4 rows 22-24).
+- Update docs in the SAME turn as the change (§4 table); self-check §5 (`readdoc.py --check` after shell edits). Update HANDOFF.md whenever project state changes: the user closes sessions anytime. Every agent brief names the docs to read and update.
+- Reply order: doc / README / HANDOFF / memory updates BEFORE the final answer; the final answer is the last text, with at most one short line on what was updated. If a Stop hook forces work after it, restate the key result in 1-3 lines.
+- When these rules change: sync `~/.gemini/GEMINI.md`, then rerun `python {HOME}/agent-rules/build_setup_bundle.py`.
 
 ## Skills
-- Hook `skill_router.py` suggests skills from `~/.claude/skill_routes.json`; load a suggested skill unless it clearly does not fit, and say "Dùng skill: <name>" whenever a skill is used.
-- superpowers plugin disabled 2026-12-17 (user): no "invoke a skill at 1% chance" rule; pick skills from the router table or a clear description match.
-- When the user says a skill was missed, wrong or unneeded, add/fix/remove the row in `skill_routes.json` in the same turn (the table learns; the user never has to remember skills).
+- Hook `skill_router.py` suggests skills from `~/.claude/skill_routes.json`: load a suggested skill unless it clearly does not fit; say "Dùng skill: <name>" whenever one is used. No "1% chance" rule (superpowers off since 2026-12-17).
+- User says a skill was missed, wrong or unneeded → add/fix/remove its row in `skill_routes.json` the same turn.
 
-## Tools per project (plugins / MCP / claude.ai connectors)
-- All off machine-wide (2026-12-17). Each project enables only its approved list: MASTER README section `## Plugin / MCP`, applied by `python {HOME}/.claude/hooks/project_tools.py apply <root> --plugins .. --mcp .. --ui .. --note ..` (catalog: `project_tools.py catalog`). The SessionStart hook says what is approved here.
-- No section yet → before the first task, propose ONCE (may be "none") with the skills that fit; apply after the user's OK. Section exists → never ask again.
-- Mid-project: `skill_router` flags requests that match a tool this project has not approved (rows with "tool" in `skill_routes.json`; add trigger words there when the user says a tool was missed). When a new request needs something this project lacks (an MCP/plugin from the catalog, or no skill fits), stop before the part that needs it and propose in a short block: what is missing, why, the option (enable X / write skill Y + router row / install Z) and its token cost. On OK: apply (effective next session: say so) or create the skill + `skill_routes.json` row. Don't propose when existing tools cover the need.
-- UI-only items (claude.ai connectors such as Figma/Sheets/Docs/Artifacts, claude.ai skills, synced plugins via /plugin) can't be switched by script: they are in `mcp_catalog.json` "ui_only" with a "how" step, and `skill_router` "ui" rows flag them. If the session lacks one, give the user the "how" line; record per project with `apply --ui`.
-- Before saying something can't be done, check `project_tools.py catalog`: if a disabled item covers it, propose enabling it.
-- Never put MCP secrets into READMEs, docs or the setup bundle.
+## Tools per project (plugins / MCP / claude.ai connectors) — details: `{HOME}/agent-rules/TOOLS_FLOW.md`
+- All off machine-wide; a project enables only its approved list (MASTER `## Plugin / MCP`, written by `python {HOME}/.claude/hooks/project_tools.py apply`). The SessionStart hook says what is approved here.
+- No section yet → propose ONCE before the first task, apply after OK; section exists → never ask again. A request needs a missing tool → stop before that part and propose (what, why, option, token cost). Check `project_tools.py catalog` before saying something can't be done. Never put MCP secrets in docs or the bundle.
 
 ## Memory
-- Memory = user rules, corrections, confirmed approaches, standing decisions, pointers. One fact per file, ≤1.5 KB, index line ≤200 chars; update an existing file rather than duplicate.
-- Project state, round results and logs go to the project's docs (HANDOFF.md, docs/…); memory keeps only a pointer + standing decisions.
-- Save at the moment the user states a rule or decision. Stop hook `hooks/memory_checkpoint.py` asks once per turn when a message looks like one, and every 20 prompts. `python ~/.claude/hooks/memory_lint.py` checks the folder (SessionStart runs it in --brief mode).
+- Memory = user rules, corrections, confirmed approaches, standing decisions, pointers. One fact per file ≤1.5 KB, index line ≤200 chars; update, don't duplicate. Project state goes to project docs (HANDOFF); memory keeps a pointer. Project/domain memories are indexed in `projects-index.md`, not MEMORY.md.
+- Save the moment the user states a rule or decision (Stop hook `memory_checkpoint.py` reminds; `memory_lint.py` checks, SessionStart --brief).
 ~~~~
 
 ## Appendix C: memory files (put in YOUR memory dir, add the index lines to MEMORY.md)
@@ -2535,6 +2993,7 @@ metadata:
 
 Antigravity (app + CLI `agy`, {HOME}\AppData\Local\agy\bin\agy.exe) reads global rules from `{HOME}\.gemini\GEMINI.md`. On 2026-12-16 it was empty; Claude wrote the README/sidecar, HANDOFF, git-ignore and self-check rules there (Antigravity has no hooks, so a manual self-check is in the rules). Verified with `agy -p "... do not use any tool ..." --mode plan`: the agent restated the rules correctly. Headless agy auto-denies tool use, so ask it to answer without tools.
 
+**Why:** the user also works with Antigravity/agy, which has no hooks; out-of-sync rules make its agents skip the docs.
 **How to apply:** when the doc/HANDOFF/memory rules in ~/.claude/CLAUDE.md change, update GEMINI.md the same turn. Related: [[folder-readme-docs]], [[session-continuity]].
 ~~~~
 
